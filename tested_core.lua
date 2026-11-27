@@ -810,8 +810,8 @@ package.preload[ "tested.libs.shared" ] = function( ... ) _ENV = _ENV;
 
 local types = require("tested.types")
 
-
 local shared = {}
+
 
 
 
@@ -916,6 +916,31 @@ function shared.combine_results(tests_output)
    end
 
    return output
+end
+
+function shared.convert_to_test_options(options)
+   local test_options
+   if options then
+      assert(type(options) == "table", "The tested options should be a 'table', you have passed in a '" .. type(options) .. "'")
+      if options.random then assert(type(options.random) == "boolean", "The tested option 'random' should be a 'boolean', but you passed in a '" .. type(options.random) .. "'") end
+      if options.filter then assert(type(options.filter) == "string", "The tested option 'filter' should be a 'string', but you passed in a '" .. type(options.filter) .. "'") end
+      if options.tags then assert(type(options.tags) == "string", "The tested option 'tags' should be a 'string', but you passed in a '" .. type(options.tags) .. "'") end
+      if options.clock_s then assert(type(options.clock_s) == "function", "The tested option 'clock_s' should be a 'function', but you passed in a '" .. type(options.clock_s) .. "'") end
+      if options.sleep_s then assert(type(options.sleep_s) == "function", "The tested option 'sleep_s' should be a 'function', but you passed in a '" .. type(options.sleep_s) .. "'") end
+      test_options = {
+         random = options.random,
+         filter = options.filter,
+         clock_s = options.clock_s or os.clock,
+         sleep_s = options.sleep_s or shared.blocking_sleep,
+      }
+      if options.tags then test_options.tags_filter = shared.create_tags_function(options.tags) end
+   else
+      test_options = {
+         clock_s = os.clock,
+         sleep_s = shared.blocking_sleep,
+      }
+   end
+   return test_options
 end
 
 return shared
@@ -1239,116 +1264,19 @@ return terminal
 end
 end
 
+do
+local _ENV = _ENV
+package.preload[ "tested_object" ] = function( ... ) _ENV = _ENV;
 
-local assert_table = require("tested.assert_table")
+local logging = require("tested.libs.logging")
 local inspect = require("tested.libs.inspect")
 local shared = require("tested.libs.shared")
-local logging = require("tested.libs.logging")
 
 local logger = logging.get_logger("tested")
 
-local tested_class = {}
 local tested = {}
 
 local options_set = { tags = true, expected = true, run_when = true, retries = true, retry_delay = true }
-
-
-function tested_class.new(filename)
-   if filename == nil then
-      filename = debug.getinfo(2, "S").short_src
-   end
-
-   local self = {
-      tests = {},
-      run_only_tests = false,
-      filename = filename,
-   }
-   setmetatable(self, { __index = tested })
-
-   return self
-end
-
-function tested_class.assert(assertion)
-   local errors = {}
-   if assertion.expected == nil then table.insert(errors, "In assertion table, 'expected' is currently 'nil'.") end
-   if assertion.actual == nil then table.insert(errors, "In assertion table, 'actual' is currently 'nil'.") end
-   if #errors ~= 0 then return false, table.concat(errors, "\n") .. "\nCannot perform comparisons with 'nil' - use 'tested.assert_nil' for 'nil' comparison." end
-   if assertion.given and type(assertion.given) ~= "string" then
-      table.insert(errors, "In assertion table, 'given' should be a 'string'. It appears to be a '" .. type(assertion.given) .. "' with value: '" .. tostring(assertion.given) .. "'.")
-   end
-   if assertion.should and type(assertion.should) ~= "string" then
-      table.insert(errors, "In assertion table, 'should' should be a 'string'. It appears to be a '" .. type(assertion.should) .. "' with value: " .. tostring(assertion.should) .. "'.")
-   end
-   if #errors ~= 0 then return false, table.concat(errors, "\n") end
-   local expected_type = type(assertion.expected)
-   local actual_type = type(assertion.actual)
-
-   if actual_type ~= expected_type then
-      return false, "Actual: " .. tostring(assertion.actual) .. " (as '" ..
-      actual_type .. "'). Expected: " .. tostring(assertion.expected) .. " (as '" .. expected_type .. "')"
-   end
-
-
-
-   if actual_type == "table" and expected_type == "table" then
-      return assert_table(assertion.expected, assertion.actual)
-   end
-
-   if assertion.actual == assertion.expected then
-      return true, ""
-   end
-
-   return false, "Actual: " .. tostring(assertion.actual) .. "\nExpected: " .. tostring(assertion.expected)
-end
-
-
-function tested_class.assert_nil(assertion)
-   assertion.should = assertion.should or "be nil"
-   if assertion.actual == nil then
-      return true, ""
-   end
-
-   return false, "Actual: " .. tostring(assertion.actual) .. "\nExpected: nil"
-end
-
-function tested_class.assert_truthy(assertion)
-   return tested_class.assert({ given = assertion.given, should = assertion.should or "be truthy", expected = true, actual = (not not (assertion.actual)), debug_var = assertion.debug_var })
-end
-
-function tested_class.assert_falsy(assertion)
-   return tested_class.assert({ given = assertion.given, should = assertion.should or "be falsy", expected = false, actual = (not not (assertion.actual)), debug_var = assertion.debug_var })
-end
-
-function tested_class.assert_throws_exception(assertion)
-   if assertion.expected then
-      local function wrapped_pcall()
-         local ok, err = pcall(function() assertion.actual() end)
-         if type(err) == "string" then
-            return { ok, err:match("^.+:%d+: (.+)$") or err }
-         else
-            return { ok, err }
-         end
-      end
-
-      return tested_class.assert({
-         given = assertion.given,
-         should = assertion.should or "throw exception with error message",
-         expected = { false, assertion.expected },
-         actual = wrapped_pcall(),
-         debug_var = assertion.debug_var,
-      })
-   else
-      return tested_class.assert({
-         given = assertion.given,
-         should = assertion.should or "throw exception",
-         expected = false,
-         actual = pcall(function() assertion.actual() end),
-         debug_var = assertion.debug_var,
-      })
-   end
-end
-
-
 
 
 local tested_object_call_error = "on your tested object ensure you are calling ':test' and not '.test'"
@@ -1460,6 +1388,7 @@ function tested:after_each(fn)
    self.after_each_fn = fn
 end
 
+
 local function should_skip_test(test, run_only, options)
    if run_only and test.kind ~= "only" then
       return "SKIP", "Only running 'tested:only' tests"
@@ -1499,8 +1428,8 @@ end
 
 
 local function wrap_assert(self, test_output)
-   local original_assert = tested_class.assert
-   local original_assert_nil = tested_class.assert_nil
+   local original_assert = self._class.assert
+   local original_assert_nil = self._class.assert_nil
    local counters = { total = 0, failed = 0 }
 
    local function record_result(ok, err, assertion, line_number)
@@ -1528,7 +1457,7 @@ local function wrap_assert(self, test_output)
       table.insert(test_output.assertion_results, assertion_result)
    end
 
-   tested_class.assert = function(assertion)
+   self._class.assert = function(assertion)
       local line_number = debug.getinfo(2, "l").currentline
       logger:debug("%s (%s): Running assertion on line: %d", self.filename, test_output.name, line_number)
       local ok, err = original_assert(assertion)
@@ -1536,7 +1465,7 @@ local function wrap_assert(self, test_output)
       return ok, err
    end
 
-   tested_class.assert_nil = function(assertion)
+   self._class.assert_nil = function(assertion)
       local line_number = debug.getinfo(2, "l").currentline
       logger:debug("%s (%s): Running assertion on line: %d", self.filename, test_output.name, line_number)
       local ok, err = original_assert_nil(assertion)
@@ -1545,8 +1474,8 @@ local function wrap_assert(self, test_output)
    end
 
    local function restore()
-      tested_class.assert = original_assert
-      tested_class.assert_nil = original_assert_nil
+      self._class.assert = original_assert
+      self._class.assert_nil = original_assert_nil
    end
 
    return counters, restore
@@ -1657,31 +1586,6 @@ local function run_test(self, test, test_output)
    if self.after_each_fn then logger:debug("%s: Running after_each function", self.filename); self.after_each_fn() end
 end
 
-local function convert_to_test_options(options)
-   local test_options
-   if options then
-      assert(type(options) == "table", "The tested options should be a 'table', you have passed in a '" .. type(options) .. "'")
-      if options.random then assert(type(options.random) == "boolean", "The tested option 'random' should be a 'boolean', but you passed in a '" .. type(options.random) .. "'") end
-      if options.filter then assert(type(options.filter) == "string", "The tested option 'filter' should be a 'string', but you passed in a '" .. type(options.filter) .. "'") end
-      if options.tags then assert(type(options.tags) == "string", "The tested option 'tags' should be a 'string', but you passed in a '" .. type(options.tags) .. "'") end
-      if options.clock_s then assert(type(options.clock_s) == "function", "The tested option 'clock_s' should be a 'function', but you passed in a '" .. type(options.clock_s) .. "'") end
-      if options.sleep_s then assert(type(options.sleep_s) == "function", "The tested option 'sleep_s' should be a 'function', but you passed in a '" .. type(options.sleep_s) .. "'") end
-      test_options = {
-         random = options.random,
-         filter = options.filter,
-         clock_s = options.clock_s or os.clock,
-         sleep_s = options.sleep_s or shared.blocking_sleep,
-      }
-      if options.tags then test_options.tags_filter = shared.create_tags_function(options.tags) end
-   else
-      test_options = {
-         clock_s = os.clock,
-         sleep_s = shared.blocking_sleep,
-      }
-   end
-   return test_options
-end
-
 function tested:_run(options)
    if options and options.random then
       math.randomseed(os.time())
@@ -1767,12 +1671,120 @@ end
 
 function tested:run(options)
    assert(type(self) == "table", tested_object_call_error)
-   local test_options = convert_to_test_options(options)
+   local test_options = shared.convert_to_test_options(options)
    return self:_run(test_options)
 end
 
+return tested
+end
+end
+
+
+local assert_table = require("tested.assert_table")
+local shared = require("tested.libs.shared")
+local tested = require("tested_object")
+
+local tested_class = {}
+
+
+function tested_class.new(filename)
+   if filename == nil then
+      filename = debug.getinfo(2, "S").short_src
+   end
+
+   local self = {
+      tests = {},
+      run_only_tests = false,
+      filename = filename,
+      _class = tested_class,
+   }
+   setmetatable(self, { __index = tested })
+
+   return self
+end
+
+function tested_class.assert(assertion)
+   local errors = {}
+   if assertion.expected == nil then table.insert(errors, "In assertion table, 'expected' is currently 'nil'.") end
+   if assertion.actual == nil then table.insert(errors, "In assertion table, 'actual' is currently 'nil'.") end
+   if #errors ~= 0 then return false, table.concat(errors, "\n") .. "\nCannot perform comparisons with 'nil' - use 'tested.assert_nil' for 'nil' comparison." end
+   if assertion.given and type(assertion.given) ~= "string" then
+      table.insert(errors, "In assertion table, 'given' should be a 'string'. It appears to be a '" .. type(assertion.given) .. "' with value: '" .. tostring(assertion.given) .. "'.")
+   end
+   if assertion.should and type(assertion.should) ~= "string" then
+      table.insert(errors, "In assertion table, 'should' should be a 'string'. It appears to be a '" .. type(assertion.should) .. "' with value: " .. tostring(assertion.should) .. "'.")
+   end
+   if #errors ~= 0 then return false, table.concat(errors, "\n") end
+   local expected_type = type(assertion.expected)
+   local actual_type = type(assertion.actual)
+
+   if actual_type ~= expected_type then
+      return false, "Actual: " .. tostring(assertion.actual) .. " (as '" ..
+      actual_type .. "'). Expected: " .. tostring(assertion.expected) .. " (as '" .. expected_type .. "')"
+   end
+
+
+
+   if actual_type == "table" and expected_type == "table" then
+      return assert_table(assertion.expected, assertion.actual)
+   end
+
+   if assertion.actual == assertion.expected then
+      return true, ""
+   end
+
+   return false, "Actual: " .. tostring(assertion.actual) .. "\nExpected: " .. tostring(assertion.expected)
+end
+
+
+function tested_class.assert_nil(assertion)
+   assertion.should = assertion.should or "be nil"
+   if assertion.actual == nil then
+      return true, ""
+   end
+
+   return false, "Actual: " .. tostring(assertion.actual) .. "\nExpected: nil"
+end
+
+function tested_class.assert_truthy(assertion)
+   return tested_class.assert({ given = assertion.given, should = assertion.should or "be truthy", expected = true, actual = (not not (assertion.actual)), debug_var = assertion.debug_var })
+end
+
+function tested_class.assert_falsy(assertion)
+   return tested_class.assert({ given = assertion.given, should = assertion.should or "be falsy", expected = false, actual = (not not (assertion.actual)), debug_var = assertion.debug_var })
+end
+
+function tested_class.assert_throws_exception(assertion)
+   if assertion.expected then
+      local function wrapped_pcall()
+         local ok, err = pcall(function() assertion.actual() end)
+         if type(err) == "string" then
+            return { ok, err:match("^.+:%d+: (.+)$") or err }
+         else
+            return { ok, err }
+         end
+      end
+
+      return tested_class.assert({
+         given = assertion.given,
+         should = assertion.should or "throw exception with error message",
+         expected = { false, assertion.expected },
+         actual = wrapped_pcall(),
+         debug_var = assertion.debug_var,
+      })
+   else
+      return tested_class.assert({
+         given = assertion.given,
+         should = assertion.should or "throw exception",
+         expected = false,
+         actual = pcall(function() assertion.actual() end),
+         debug_var = assertion.debug_var,
+      })
+   end
+end
+
 function tested_class.run_tests(tests, options)
-   local test_options = convert_to_test_options(options)
+   local test_options = shared.convert_to_test_options(options)
 
    local tests_output = {}
    if options and options.random then shared.fisher_yates_shuffle(tests) end

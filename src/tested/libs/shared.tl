@@ -2,7 +2,6 @@
 
 local types = require("tested.types")
 
-
 local record shared
    version: string
    create_tags_function: function(tags: string): function
@@ -10,6 +9,7 @@ local record shared
    blocking_sleep: function(seconds: number)
    combine_results: function(tests_output: {types.TestedOutput}): types.TestRunnerOutput
    fisher_yates_shuffle: function(t: {any})
+   convert_to_test_options: function(options: types.TestedAPIOptions): types.TestOptions
 end
 
 local cli_to_display: {types.DisplayOptions:types.TestResult} = {
@@ -108,6 +108,31 @@ function shared.combine_results(tests_output: {types.TestedOutput}): types.TestR
    end
 
    return output
+end
+
+function shared.convert_to_test_options(options: types.TestedAPIOptions): types.TestOptions
+   local test_options: types.TestOptions
+   if options then
+      assert(type(options) == "table", "The tested options should be a 'table', you have passed in a '" .. type(options) .. "'")
+      if options.random then assert(type(options.random) == "boolean", "The tested option 'random' should be a 'boolean', but you passed in a '" .. type(options.random) .. "'") end
+      if options.filter then assert(type(options.filter) == "string", "The tested option 'filter' should be a 'string', but you passed in a '" .. type(options.filter) .. "'") end
+      if options.tags then assert(type(options.tags) == "string", "The tested option 'tags' should be a 'string', but you passed in a '" .. type(options.tags) .. "'") end
+      if options.clock_s then assert(type(options.clock_s) == "function", "The tested option 'clock_s' should be a 'function', but you passed in a '" .. type(options.clock_s) .. "'") end
+      if options.sleep_s then assert(type(options.sleep_s) == "function", "The tested option 'sleep_s' should be a 'function', but you passed in a '" .. type(options.sleep_s) .. "'") end
+      test_options = {
+         random = options.random,
+         filter = options.filter,
+         clock_s = options.clock_s or os.clock,
+         sleep_s = options.sleep_s or shared.blocking_sleep
+      }
+      if options.tags then test_options.tags_filter = shared.create_tags_function(options.tags) end
+   else
+      test_options = {
+         clock_s = os.clock,
+         sleep_s = shared.blocking_sleep
+      }
+   end
+   return test_options
 end
 
 return shared

@@ -197,6 +197,7 @@ local record types
       tests: {Test}
       run_only_tests: boolean
       filename: string
+      _class: TestedClass
       before_fn: function
       after_fn: function
       before_each_fn: function

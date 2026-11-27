@@ -37,6 +37,7 @@ build = {
    type = "builtin",
    modules = {
       tested = "build/tested.lua",
+      tested_object = "build/tested_object.lua",
 
       ["tested.assert_table"] = "build/tested/assert_table.lua",
       ["tested.cli"] = "build/tested/cli.lua",
