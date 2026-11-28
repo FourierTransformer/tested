@@ -176,6 +176,43 @@ local record types
       retry_delay: number
    end
 
+   enum ModuleType
+      "c"
+      "lua"
+   end
+
+   interface DoubleCall
+      args: {any}
+      returns: {any}
+      exceptions: {any}
+   end
+
+   enum Doubles
+      "spy"
+      "stub"
+      "fake"
+      "bag"
+   end
+
+   interface TestDouble
+      module: string
+      fn: string
+      kind: Doubles
+      called: {DoubleCall}
+      clear: function()
+      revert: function()
+   end
+
+   interface Spy is TestDouble where self.kind == "spy" end
+   interface Stub is TestDouble where self.kind == "stub" end
+   interface Fake is TestDouble where self.kind == "fake" end
+   interface Bag is TestDouble where self.kind == "bag" bag: {TestDouble} end
+
+   interface InitializerOptions
+      filename: string
+      doubles: {TestDouble}
+   end
+
    interface TestedClass
       -- asserts
       assert: function<T>(assertion: Assertion<T>): boolean, string
@@ -185,7 +222,12 @@ local record types
       assert_throws_exception: function(assertion: ExceptionAssertion): boolean, string
 
       -- initializer
-      new: function(filename?: string): Tested
+      new: function(options?: InitializerOptions): Tested
+
+      -- Test Doubles
+      loaded_modules: {string: ModuleType}
+      spy: function(module: string, fn_or_functions: string | {string}): Spy | Bag
+      stub: function(module: string, fn: string): Stub
 
       run_tests: function(tests: {Tested}, options?: TestedAPIOptions): TestRunnerOutput
       combine_results: function(tests_output: {TestedOutput}): TestRunnerOutput
@@ -202,6 +244,8 @@ local record types
       after_fn: function
       before_each_fn: function
       after_each_fn: function
+
+      doubles: {string: {string: TestDouble}}
 
       -- actual tests
       -- teal currently doesn't support polymorphism, so we gotta kinda handle it ourselves

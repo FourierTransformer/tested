@@ -10,6 +10,7 @@ local record shared
    combine_results: function(tests_output: {types.TestedOutput}): types.TestRunnerOutput
    fisher_yates_shuffle: function(t: {any})
    convert_to_test_options: function(options: types.TestedAPIOptions): types.TestOptions
+   is_c_package: function(module_name: string): boolean
 end
 
 local cli_to_display: {types.DisplayOptions:types.TestResult} = {
@@ -22,7 +23,7 @@ local cli_to_display: {types.DisplayOptions:types.TestResult} = {
    -- ["timeout"] = "TIMEOUT"
 }
 
-shared.version = "tested v0.6.0"
+shared.version = "tested v0.7.0"
 
 shared.blocking_sleep = function(s: number) local end_time = os.clock() + s; repeat until os.clock() > end_time end
 
@@ -133,6 +134,33 @@ function shared.convert_to_test_options(options: types.TestedAPIOptions): types.
       }
    end
    return test_options
+end
+
+-- from the indomitable Penlight - MIT
+-- turned into an upvalue so it can be available in Lanes properly
+local _searchpath = package.searchpath or function (name: string, path: string, sep: string, rep: string): string, string
+     sep = sep or "."
+     rep = rep or _G.package.config:sub(1,1)
+     do
+       local s, e = name:find(sep, nil, true)
+       while s do
+         name = name:sub(1, s-1) .. rep .. name:sub(e+1, -1)
+         s, e = name:find(sep, s + #rep + 1, true)
+       end
+     end
+     local tried = {}
+     for m in path:gmatch('[^;]+') do
+         local nm = m:gsub('?', name)
+         tried[#tried+1] = nm
+         local f = io.open(nm,'r')
+         if f then f:close(); return nm end
+     end
+     return nil, "\tno file '" .. table.concat(tried, "'\n\tno file '") .. "'"
+ end
+
+function shared.is_c_package(module_name: string): boolean
+   if _searchpath(module_name, package.cpath) then return true end
+   return false
 end
 
 return shared

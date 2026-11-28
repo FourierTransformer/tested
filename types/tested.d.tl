@@ -43,6 +43,34 @@ local record tested
       expected: any
    end
 
+   enum ModuleType
+      "c"
+      "lua"
+   end
+
+   interface DoubleCall
+      args: {any}
+      returns: {any}
+      exceptions: {any}
+   end
+
+   enum Doubles
+      "spy"
+      "stub"
+      "fake"
+   end
+
+   interface TestDouble
+      kind: Doubles
+      called: {DoubleCall}
+      clear_called: function()
+      revert: function()
+   end
+
+   interface Spy is TestDouble where self.kind == "spy"
+
+   end
+
    enum DisplayFormat
       "plain"
       "terminal"
@@ -76,6 +104,9 @@ local record tested
       after: function(self: Tested, fn: function())
       before_each: function(self: Tested, fn: function())
       after_each: function(self: Tested, fn: function())
+
+      -- doubles
+      doubles: {string: {string: TestDouble}}
 
       -- test running
       run: function(self: Tested, options?: TestedAPIOptions): TestedOutput
@@ -142,6 +173,11 @@ local record tested
       tested_version: string
    end
 
+   interface InitializerOptions
+      filename: string
+      doubles: {TestDouble}
+   end
+
    assert: function<T>(assertion: Assertion<T>): boolean, string
    assert_nil: function(assertion: BaseAssertion): boolean, string
    assert_truthy: function(assertion: BaseAssertion): boolean, string
@@ -149,7 +185,12 @@ local record tested
    assert_throws_exception: function(assertion: ExceptionAssertion): boolean, string
 
    -- initializer
-   new: function(filename?: string): Tested
+   new: function(options?: InitializerOptions): Tested
+
+   -- Test Doubles
+   loaded_modules: {string: ModuleType}
+   spy: function(module: string, functions: {string}): {Spy}
+   spy: function(module: string, fn: string): Spy
 
    run_tests: function(tests: {Tested}, options?: TestedAPIOptions): TestRunnerOutput
    combine_results: function(tests_output: {TestedOutput}): TestRunnerOutput

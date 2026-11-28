@@ -3,16 +3,45 @@ local assert_table = require("tested.assert_table")
 local shared = require("tested.libs.shared")
 local tested = require("tested_object")
 
-local tested_class: types.TestedClass = {}
+local tested_class: types.TestedClass = {loaded_modules = {}}
 
 -- all the tested class methods
-function tested_class.new(filename?: string): types.Tested
-   if filename == nil then
+function tested_class.new(options?: types.InitializerOptions): types.Tested
+   tested_class.loaded_modules = {}
+
+   local filename: string
+   if options and options.filename ~= nil then
+      assert(type(options.filename) == "string", "The option 'filename' must be a string, it currently appears to be a '" .. type(options.filename) .. "'")
+      filename = options.filename
+   else
       filename = debug.getinfo(2, "S").short_src
+   end
+
+   local doubles: {string: {string: types.TestDouble}} = {}
+   if options and options.doubles ~= nil then
+      for _, double in ipairs(options.doubles) do
+         local bag_double_or_double = double
+         -- a little bit of regret with the "bag" of doubles...
+         -- hopefully the devex returns make it worth it!
+         if bag_double_or_double is types.Bag then
+            for _, bagged_double in ipairs(bag_double_or_double.bag) do
+               if doubles[bagged_double.module] == nil then doubles[bagged_double.module] = {} end
+               -- TODO: update error message
+               assert(doubles[bagged_double.module][bagged_double.fn] == nil, "should not exist")
+               doubles[bagged_double.module][bagged_double.fn] = bagged_double
+            end
+         else
+            if doubles[double.module] == nil then doubles[double.module] = {} end
+            -- TODO: update error message
+            assert(doubles[double.module][double.fn] == nil, "should not exist")
+            doubles[double.module][double.fn] = double
+         end
+      end
    end
 
    local self: types.Tested = {
       tests = {},
+      doubles = doubles,
       run_only_tests = false,
       filename = filename,
       _class = tested_class
@@ -100,6 +129,100 @@ function tested_class.assert_throws_exception(assertion: types.ExceptionAssertio
          debug_var=assertion.debug_var
       })
    end
+end
+
+local function validate_double_is_installable(module: string, functions: {string})
+   -- if package is not loaded via tested, see if it has already been loaded and error accordingly
+   if tested_class.loaded_modules[module] == nil then
+      if shared.is_c_package(module) == false then
+         assert(package.loaded[module] == nil, "tested.spy should be called with the module to spy on before it has been loaded")
+      end
+
+      require(module)
+   end
+   tested_class.loaded_modules[module] = shared.is_c_package(module) and "c" or "lua"
+
+   assert(type(package.loaded[module]) == "table", "The module '" .. module .. "' must be a table, but appears to be a '" .. type(package.loaded[module]) .. "'")
+
+   for _, fn in ipairs(functions) do
+      assert(type((package.loaded[module] as {string:any})[fn]) == "function", "Spies can only be installed on functions, and " .. module .. "." .. fn .. " appears to be a " .. type((package.loaded[module] as {string:any})[fn]))
+   end
+end
+
+function tested_class.spy(module: string, fn_or_functions: string | {string}): types.Spy | types.Bag
+   local functions: {string}
+   if (fn_or_functions is string) then
+      functions = {fn_or_functions}
+   else
+      functions = fn_or_functions
+   end
+   validate_double_is_installable(module, functions)
+
+   local package_module: {string: function} = package.loaded[module] as {string: function}
+   local spies: {types.Spy} = {}
+
+   for _, fn in ipairs(functions) do
+      local original_method = package_module[fn]
+      local spy: types.Spy = {
+         module = module,
+         fn = fn,
+         kind = "spy",
+         called = {},
+         revert = function() package_module[fn] = original_method end
+      }
+      spy.clear = function()
+         spy.called = {}
+      end
+
+      -- cannot use reference when actually performing the method swap
+      (package.loaded[module] as {string: function})[fn] = function(...: any): any
+         -- TODO: wrap in pcall and catch exception if/as needed
+         local packed_result = table.pack(original_method(...))
+         table.insert(spy.called, {
+            arguments = table.pack(...),
+            returns = packed_result
+         })
+         return table.unpack(packed_result) as any
+      end
+
+      table.insert(spies, spy)
+   end
+
+   if (fn_or_functions is string) then
+      return spies[1]
+   else
+      return {kind="bag", bag=spies}
+   end
+end
+
+function tested_class.stub(module: string, fn: string): types.Stub
+   validate_double_is_installable(module, {fn})
+
+   local package_module: {string: function} = package.loaded[module] as {string: function}
+   local original_fn = package_module[fn]
+   local stub: types.Stub = {
+      module = module,
+      fn = fn,
+      kind = "stub",
+      called = {},
+      revert = function() package_module[fn] = original_fn end
+   }
+   stub.clear = function()
+      stub.called = {}
+   end
+
+   -- cannot use reference when actually performing the fn swap
+   (package.loaded[module] as {string: function})[fn] = function(...: any): any
+      -- TODO: wrap in pcall and catch exception if/as needed
+      local packed_result = table.pack(original_fn(...))
+      table.insert(stub.called, {
+         arguments = table.pack(...),
+         returns = packed_result
+      })
+      return table.unpack(packed_result) as any
+   end
+
+   return stub
 end
 
 function tested_class.run_tests(tests: {types.Tested}, options?: types.TestedAPIOptions): types.TestRunnerOutput

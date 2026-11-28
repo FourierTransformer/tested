@@ -226,6 +226,23 @@ local function swap_os_exit(test_fn)
    return original_os_exit
 end
 
+local function clear_test_doubles(self)
+   for _module, doubles_bundle in pairs(self.doubles) do
+      for _function, double in pairs(doubles_bundle) do
+         double.clear()
+      end
+   end
+end
+
+local function revert_test_doubles(self)
+   for _module, doubles_bundle in pairs(self.doubles) do
+      for _function, double in pairs(doubles_bundle) do
+         double.clear()
+         double.revert()
+      end
+   end
+end
+
 local function xpcall_handler(e)
    local msg = type(e) == "string" and (e) or tostring(e)
    return msg .. debug.traceback("", 2)
@@ -303,6 +320,7 @@ local function run_test(self, test, test_output)
 
    local assertions, restore = wrap_assert(self, test_output)
    local original_os_exit = swap_os_exit(test.fn)
+   clear_test_doubles(self)
 
    local ok, err = xpcall(test.fn, xpcall_handler)
    set_result(ok, err, assertions.total, assertions.failed, test_output)
@@ -392,6 +410,8 @@ function tested:_run(options)
    end
 
    if self.after_fn then logger:debug("%s: Running after function", self.filename); self.after_fn() end
+   revert_test_doubles(self)
+   self.doubles = nil
 
    if test_results.counts.failed == 0 and test_results.counts.invalid == 0 then
       test_results.fully_tested = true

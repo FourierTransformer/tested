@@ -820,6 +820,7 @@ local shared = {}
 
 
 
+
 local cli_to_display = {
    ["skip"] = "SKIP",
    ["pass"] = "PASS",
@@ -830,7 +831,7 @@ local cli_to_display = {
 
 }
 
-shared.version = "tested v0.6.0"
+shared.version = "tested v0.7.0"
 
 shared.blocking_sleep = function(s) local end_time = os.clock() + s; repeat until os.clock() > end_time end
 
@@ -941,6 +942,33 @@ function shared.convert_to_test_options(options)
       }
    end
    return test_options
+end
+
+
+
+local _searchpath = package.searchpath or function(name, path, sep, rep)
+   sep = sep or "."
+   rep = rep or _G.package.config:sub(1, 1)
+   do
+      local s, e = name:find(sep, nil, true)
+      while s do
+         name = name:sub(1, s - 1) .. rep .. name:sub(e + 1, -1)
+         s, e = name:find(sep, s + #rep + 1, true)
+      end
+   end
+   local tried = {}
+   for m in path:gmatch('[^;]+') do
+      local nm = m:gsub('?', name)
+      tried[#tried + 1] = nm
+      local f = io.open(nm, 'r')
+      if f then f:close(); return nm end
+   end
+   return nil, "\tno file '" .. table.concat(tried, "'\n\tno file '") .. "'"
+end
+
+function shared.is_c_package(module_name)
+   if _searchpath(module_name, package.cpath) then return true end
+   return false
 end
 
 return shared
@@ -1495,6 +1523,23 @@ local function swap_os_exit(test_fn)
    return original_os_exit
 end
 
+local function clear_test_doubles(self)
+   for _module, doubles_bundle in pairs(self.doubles) do
+      for _function, double in pairs(doubles_bundle) do
+         double.clear()
+      end
+   end
+end
+
+local function revert_test_doubles(self)
+   for _module, doubles_bundle in pairs(self.doubles) do
+      for _function, double in pairs(doubles_bundle) do
+         double.clear()
+         double.revert()
+      end
+   end
+end
+
 local function xpcall_handler(e)
    local msg = type(e) == "string" and (e) or tostring(e)
    return msg .. debug.traceback("", 2)
@@ -1572,6 +1617,7 @@ local function run_test(self, test, test_output)
 
    local assertions, restore = wrap_assert(self, test_output)
    local original_os_exit = swap_os_exit(test.fn)
+   clear_test_doubles(self)
 
    local ok, err = xpcall(test.fn, xpcall_handler)
    set_result(ok, err, assertions.total, assertions.failed, test_output)
@@ -1661,6 +1707,8 @@ function tested:_run(options)
    end
 
    if self.after_fn then logger:debug("%s: Running after function", self.filename); self.after_fn() end
+   revert_test_doubles(self)
+   self.doubles = nil
 
    if test_results.counts.failed == 0 and test_results.counts.invalid == 0 then
       test_results.fully_tested = true
@@ -1684,16 +1732,45 @@ local assert_table = require("tested.assert_table")
 local shared = require("tested.libs.shared")
 local tested = require("tested_object")
 
-local tested_class = {}
+local tested_class = { loaded_modules = {} }
 
 
-function tested_class.new(filename)
-   if filename == nil then
+function tested_class.new(options)
+   tested_class.loaded_modules = {}
+
+   local filename
+   if options and options.filename ~= nil then
+      assert(type(options.filename) == "string", "The option 'filename' must be a string, it currently appears to be a '" .. type(options.filename) .. "'")
+      filename = options.filename
+   else
       filename = debug.getinfo(2, "S").short_src
+   end
+
+   local doubles = {}
+   if options and options.doubles ~= nil then
+      for _, double in ipairs(options.doubles) do
+         local bag_double_or_double = double
+
+
+         if bag_double_or_double.kind == "bag" then
+            for _, bagged_double in ipairs(bag_double_or_double.bag) do
+               if doubles[bagged_double.module] == nil then doubles[bagged_double.module] = {} end
+
+               assert(doubles[bagged_double.module][bagged_double.fn] == nil, "should not exist")
+               doubles[bagged_double.module][bagged_double.fn] = bagged_double
+            end
+         else
+            if doubles[double.module] == nil then doubles[double.module] = {} end
+
+            assert(doubles[double.module][double.fn] == nil, "should not exist")
+            doubles[double.module][double.fn] = double
+         end
+      end
    end
 
    local self = {
       tests = {},
+      doubles = doubles,
       run_only_tests = false,
       filename = filename,
       _class = tested_class,
@@ -1781,6 +1858,100 @@ function tested_class.assert_throws_exception(assertion)
          debug_var = assertion.debug_var,
       })
    end
+end
+
+local function validate_double_is_installable(module, functions)
+
+   if tested_class.loaded_modules[module] == nil then
+      if shared.is_c_package(module) == false then
+         assert(package.loaded[module] == nil, "tested.spy should be called with the module to spy on before it has been loaded")
+      end
+
+      require(module)
+   end
+   tested_class.loaded_modules[module] = shared.is_c_package(module) and "c" or "lua"
+
+   assert(type(package.loaded[module]) == "table", "The module '" .. module .. "' must be a table, but appears to be a '" .. type(package.loaded[module]) .. "'")
+
+   for _, fn in ipairs(functions) do
+      assert(type((package.loaded[module])[fn]) == "function", "Spies can only be installed on functions, and " .. module .. "." .. fn .. " appears to be a " .. type((package.loaded[module])[fn]))
+   end
+end
+
+function tested_class.spy(module, fn_or_functions)
+   local functions
+   if (type(fn_or_functions) == "string") then
+      functions = { fn_or_functions }
+   else
+      functions = fn_or_functions
+   end
+   validate_double_is_installable(module, functions)
+
+   local package_module = package.loaded[module]
+   local spies = {}
+
+   for _, fn in ipairs(functions) do
+      local original_method = package_module[fn]
+      local spy = {
+         module = module,
+         fn = fn,
+         kind = "spy",
+         called = {},
+         revert = function() package_module[fn] = original_method end,
+      }
+      spy.clear = function()
+         spy.called = {}
+      end;
+
+
+      (package.loaded[module])[fn] = function(...)
+
+         local packed_result = table.pack(original_method(...))
+         table.insert(spy.called, {
+            arguments = table.pack(...),
+            returns = packed_result,
+         })
+         return table.unpack(packed_result)
+      end
+
+      table.insert(spies, spy)
+   end
+
+   if (type(fn_or_functions) == "string") then
+      return spies[1]
+   else
+      return { kind = "bag", bag = spies }
+   end
+end
+
+function tested_class.stub(module, fn)
+   validate_double_is_installable(module, { fn })
+
+   local package_module = package.loaded[module]
+   local original_fn = package_module[fn]
+   local stub = {
+      module = module,
+      fn = fn,
+      kind = "stub",
+      called = {},
+      revert = function() package_module[fn] = original_fn end,
+   }
+   stub.clear = function()
+      stub.called = {}
+   end;
+
+
+   (package.loaded[module])[fn] = function(...)
+
+      local packed_result = table.pack(original_fn(...))
+      table.insert(stub.called, {
+         arguments = table.pack(...),
+         returns = packed_result,
+      })
+      return table.unpack(packed_result)
+   end
+
+   return stub
 end
 
 function tested_class.run_tests(tests, options)
