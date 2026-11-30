@@ -229,7 +229,7 @@ end
 local function clear_test_doubles(self: types.Tested)
    for _module, doubles_bundle in pairs(self.doubles) do
       for _function, double in pairs(doubles_bundle) do
-         double.clear()
+         double:clear()
       end
    end
 end
@@ -237,8 +237,8 @@ end
 local function revert_test_doubles(self: types.Tested)
    for _module, doubles_bundle in pairs(self.doubles) do
       for _function, double in pairs(doubles_bundle) do
-         double.clear()
-         double.revert()
+         double:clear()
+         double:revert()
       end
    end
 end

@@ -1,4 +1,4 @@
-local types = require("tested.types")
+
 local assert_table = require("tested.assert_table")
 local shared = require("tested.libs.shared")
 local tested = require("tested_object")
@@ -6,7 +6,7 @@ local tested = require("tested_object")
 
 
 local _pack = pack or table.pack
-local _unpack = unpack or table.unpack
+local _unpack = table.unpack or function(...) return { ... } end
 
 local tested_class = { loaded_modules = {} }
 
@@ -151,38 +151,43 @@ local function validate_double_is_installable(module, fn)
    assert(type((package.loaded[module])[fn]) == "function", "Test doubles can only be installed on functions, and " .. module .. "." .. fn .. " appears to be a " .. type((package.loaded[module])[fn]))
 end
 
-local function new_test_double(module, fn, kind)
-   validate_double_is_installable(module, fn)
+local TestDoubleImpl = {}
 
-   local self = setmetatable({}, { __index = types.TestDouble })
+
+function TestDoubleImpl.new(module, fn, kind)
+   validate_double_is_installable(module, fn)
+   local self = setmetatable({}, { __index = TestDoubleImpl })
+
    self.module = module
    self.fn = fn
    self.kind = kind
    self.called = {}
 
-   self.clear = function()
-      self.called = {}
-   end
-
    self.original_method = (package.loaded[module])[fn]
-   self.revert = function()
-      (package.loaded[module])[fn] = self.original_method
-   end
-
-   function self:update_called(arguments, returns, exception)
-      local call_result = {
-         args = arguments,
-         returns = returns,
-         exception = exception,
-      }
-      table.insert(self.called, call_result)
-   end
 
    return self
 end
 
+
+function TestDoubleImpl:update_called(arguments, returns, exception)
+   local call_result = {
+      args = arguments,
+      returns = returns,
+      exception = exception,
+   }
+   table.insert(self.called, call_result)
+end
+
+function TestDoubleImpl:clear()
+   self.called = {}
+end
+
+function TestDoubleImpl:revert()
+   (package.loaded[self.module])[self.fn] = self.original_method
+end
+
 function tested_class.spy(module, fn)
-   local self = new_test_double(module, fn, "spy");
+   local self = TestDoubleImpl.new(module, fn, "spy");
    (package.loaded[module])[fn] = function(...)
       local packed_result = _pack(pcall(self.original_method, ...))
       local err = packed_result[1] == true and packed_result[2] or nil
@@ -200,28 +205,33 @@ function tested_class.spies(module, functions)
    return { kind = "bag", bag = spies }
 end
 
-local function new_stub_partial(stub, called_with)
-   local self = setmetatable({}, { __index = types.StubPartial })
+local StubPartialImpl = {}
 
-   function self:returns(...)
-      local canned_value = {
-         arguments = called_with,
-         returns = _pack(...),
-      }
-      table.insert(stub.canned_values, canned_value)
-      return stub
-   end
 
-   function self:throws_exception(exception)
-      local canned_value = {
-         arguments = called_with,
-         exception = exception,
-      }
-      table.insert(stub.canned_values, canned_value)
-      return stub
-   end
 
+function StubPartialImpl.new(stub, called_with)
+   local self = setmetatable({}, { __index = StubPartialImpl })
+   self.stub = stub
+   self.called_with = called_with
    return self
+end
+
+function StubPartialImpl:returns(...)
+   local canned_value = {
+      arguments = self.called_with,
+      returns = _pack(...),
+   }
+   table.insert(self.stub.canned_values, canned_value)
+   return self.stub
+end
+
+function StubPartialImpl:throws_exception(exception)
+   local canned_value = {
+      arguments = self.called_with,
+      exception = exception,
+   }
+   table.insert(self.stub.canned_values, canned_value)
+   return self.stub
 end
 
 
@@ -261,7 +271,7 @@ local function deep_compare(tbl1, tbl2)
 end
 
 function tested_class.stub(module, fn)
-   local self = new_test_double(module, fn, "stub")
+   local self = TestDoubleImpl.new(module, fn, "stub")
    self.default_returns = _pack(nil)
    self.canned_values = {}
 
@@ -271,7 +281,7 @@ function tested_class.stub(module, fn)
    end
 
    function self:called_with(...)
-      return new_stub_partial(self, _pack(...))
+      return StubPartialImpl.new(self, _pack(...))
    end
 
    function self:reset()
@@ -302,7 +312,7 @@ function tested_class.stub(module, fn)
 end
 
 function tested_class.fake(module, fn, replacement)
-   local self = new_test_double(module, fn, "fake");
+   local self = TestDoubleImpl.new(module, fn, "fake");
 
    (package.loaded[module])[fn] = function(...)
       local packed_result = _pack(pcall(replacement, ...))

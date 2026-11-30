@@ -200,8 +200,8 @@ local record types
       kind: Doubles
       original_method: function
       called: {DoubleCall}
-      clear: function()
-      revert: function()
+      clear: function(self)
+      revert: function(self)
 
       update_called: function(self, arguments: {any}, returns: {any}, exception?: any)
    end
@@ -213,6 +213,8 @@ local record types
    end
 
    interface StubPartial
+      stub: Stub
+      called_with: table
       returns: function(self, any): Stub
       throws_exception: function(self, exception: string): Stub
    end
