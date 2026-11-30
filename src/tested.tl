@@ -3,6 +3,11 @@ local assert_table = require("tested.assert_table")
 local shared = require("tested.libs.shared")
 local tested = require("tested_object")
 
+global pack: function
+global unpack: function
+local _pack = pack or table.pack
+local _unpack = unpack or table.unpack
+
 local tested_class: types.TestedClass = {loaded_modules = {}}
 
 -- all the tested class methods
@@ -179,10 +184,10 @@ end
 function tested_class.spy(module: string, fn: string): types.Spy
    local self: types.Spy = new_test_double(module, fn, "spy")
    (package.loaded[module] as {string: function})[fn] = function(...: any): any
-      local packed_result = table.pack(pcall(self.original_method, ...))
+      local packed_result = _pack(pcall(self.original_method, ...))
       local err = packed_result[1] == true and packed_result[2] or nil
-      self:update_called(table.pack(...), packed_result, err)
-      return table.unpack(packed_result, 2, packed_result.n as integer)
+      self:update_called(_pack(...), packed_result, err)
+      return _unpack(packed_result, 2, packed_result.n as integer)
    end
    return self
 end
@@ -201,7 +206,7 @@ local function new_stub_partial(stub: types.Stub, called_with: table): types.Stu
    function self:returns(...): types.Stub
       local canned_value = {
          arguments = called_with,
-         returns = table.pack(...)
+         returns = _pack(...)
       }
       table.insert(stub.canned_values, canned_value)
       return stub
@@ -257,26 +262,26 @@ end
 
 function tested_class.stub(module: string, fn: string): types.Stub
    local self: types.Stub = new_test_double(module, fn, "stub")
-   self.default_returns = table.pack(nil)
+   self.default_returns = _pack(nil)
    self.canned_values = {}
 
    function self:default(...: any): types.Stub
-      self.default_returns = table.pack(...)
+      self.default_returns = _pack(...)
       return self
    end
 
    function self:called_with(...): types.StubPartial
-      return new_stub_partial(self, table.pack(...))
+      return new_stub_partial(self, _pack(...))
    end
 
    function self:reset(): types.Stub
-      self.default_returns = table.pack(nil)
+      self.default_returns = _pack(nil)
       self.canned_values = {}
    end
 
    (package.loaded[module] as {string: function})[fn] = function(...: any): any
       local returns = self.default_returns
-      local arguments = table.pack(...)
+      local arguments = _pack(...)
 
       local exception: any
       for _, value in ipairs(self.canned_values) do
@@ -290,7 +295,7 @@ function tested_class.stub(module: string, fn: string): types.Stub
       self:update_called(arguments, returns, exception)
 
       if exception then error(exception, 0) end
-      return table.unpack(returns) as any
+      return _unpack(returns) as any
    end
 
    return self
@@ -300,10 +305,10 @@ function tested_class.fake(module: string, fn: string, replacement: function): t
    local self: types.Fake = new_test_double(module, fn, "fake")
 
    (package.loaded[module] as {string: function})[fn] = function(...: any): any
-      local packed_result = table.pack(pcall(replacement, ...))
+      local packed_result = _pack(pcall(replacement, ...))
       local err = packed_result[1] == true and packed_result[2] or nil
-      self:update_called(table.pack(...), packed_result, err)
-      return table.unpack(packed_result, 2, packed_result.n as integer)
+      self:update_called(_pack(...), packed_result, err)
+      return _unpack(packed_result, 2, packed_result.n as integer)
    end
 
    return self
