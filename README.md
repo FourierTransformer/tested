@@ -72,9 +72,10 @@ Apart from dependencies specified in the rockspec, parts of the following are in
 - Bundles [dkjson.lua](https://dkolf.de/dkjson-lua/)'s encoder for writing test output as JSON - MIT
 - Bundles a polyfill for `package.searchpath` for Lua 5.1 from [Penlight](https://lunarmodules.github.io/Penlight/) - MIT
 - Uses a modified LuaRocks test loader to support `luarocks test` - MIT
+- Uses the [fast deep table compare](https://gist.github.com/sapphyrus/fd9aeb871e3ce966cc4b0b969f62f539) from sapphyrus - MIT
 
 **Vendored Dependencies**
-With test doubles (coming soon!), to avoid collisions the following dependencies have been vendored in to `tested` (notably, _only_ the full install with the CLI, `tested_core` does not use these):
+To avoid test double collisions the following dependencies have been vendored in to `tested` (notably, _only_ the full install with the CLI, `tested_core` does not use these):
 - [argparse](https://github.com/luarocks/argparse) - MIT
 - [lfs](https://github.com/lunarmodules/luafilesystem) - MIT
 

@@ -184,7 +184,7 @@ local record types
    interface DoubleCall
       args: {any}
       returns: {any}
-      exceptions: {any}
+      exception: any
    end
 
    enum Doubles
@@ -198,13 +198,33 @@ local record types
       module: string
       fn: string
       kind: Doubles
+      original_method: function
       called: {DoubleCall}
       clear: function()
       revert: function()
+
+      update_called: function(self, arguments: {any}, returns: {any}, exception?: any)
+   end
+
+   interface StubArgsResponses
+      arguments: {any}
+      returns: {any}
+      exception: any
+   end
+
+   interface StubPartial
+      returns: function(self, any): Stub
+      throws_exception: function(self, exception: string): Stub
    end
 
    interface Spy is TestDouble where self.kind == "spy" end
-   interface Stub is TestDouble where self.kind == "stub" end
+   interface Stub is TestDouble where self.kind == "stub"
+      default_returns: {any}
+      canned_values: {StubArgsResponses}
+      default: function(self, ...:any): Stub
+      called_with: function(self, ...:any): StubPartial
+      reset: function(self): Stub
+   end
    interface Fake is TestDouble where self.kind == "fake" end
    interface Bag is TestDouble where self.kind == "bag" bag: {TestDouble} end
 
@@ -226,8 +246,11 @@ local record types
 
       -- Test Doubles
       loaded_modules: {string: ModuleType}
-      spy: function(module: string, fn_or_functions: string | {string}): Spy | Bag
+      spy: function(module: string, fn: string): Spy
+      spies: function(module: string, functions: {string}): Bag
       stub: function(module: string, fn: string): Stub
+      fake: function(module: string, fn: string, replacement: function): types.Fake
+      fake_module: function(module: string, replacement: table): Bag
 
       run_tests: function(tests: {Tested}, options?: TestedAPIOptions): TestRunnerOutput
       combine_results: function(tests_output: {TestedOutput}): TestRunnerOutput

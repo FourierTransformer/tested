@@ -4,7 +4,7 @@ local tested = require("tested")
 
 local t = tested.new({
    doubles = {
-      tested.spy("cjson", {"encode"})
+      tested.spies("cjson", {"encode"})
    }
 })
 

@@ -1727,7 +1727,7 @@ return tested
 end
 end
 
-
+local types = require("tested.types")
 local assert_table = require("tested.assert_table")
 local shared = require("tested.libs.shared")
 local tested = require("tested_object")
@@ -1860,7 +1860,7 @@ function tested_class.assert_throws_exception(assertion)
    end
 end
 
-local function validate_double_is_installable(module, functions)
+local function validate_double_is_installable(module, fn)
 
    if tested_class.loaded_modules[module] == nil then
       if shared.is_c_package(module) == false then
@@ -1872,86 +1872,179 @@ local function validate_double_is_installable(module, functions)
    tested_class.loaded_modules[module] = shared.is_c_package(module) and "c" or "lua"
 
    assert(type(package.loaded[module]) == "table", "The module '" .. module .. "' must be a table, but appears to be a '" .. type(package.loaded[module]) .. "'")
-
-   for _, fn in ipairs(functions) do
-      assert(type((package.loaded[module])[fn]) == "function", "Spies can only be installed on functions, and " .. module .. "." .. fn .. " appears to be a " .. type((package.loaded[module])[fn]))
-   end
+   assert(type((package.loaded[module])[fn]) == "function", "Test doubles can only be installed on functions, and " .. module .. "." .. fn .. " appears to be a " .. type((package.loaded[module])[fn]))
 end
 
-function tested_class.spy(module, fn_or_functions)
-   local functions
-   if (type(fn_or_functions) == "string") then
-      functions = { fn_or_functions }
-   else
-      functions = fn_or_functions
+local function new_test_double(module, fn, kind)
+   validate_double_is_installable(module, fn)
+
+   local self = setmetatable({}, { __index = types.TestDouble })
+   self.module = module
+   self.fn = fn
+   self.kind = kind
+   self.called = {}
+
+   self.clear = function()
+      self.called = {}
    end
-   validate_double_is_installable(module, functions)
 
-   local package_module = package.loaded[module]
-   local spies = {}
+   self.original_method = (package.loaded[module])[fn]
+   self.revert = function()
+      (package.loaded[module])[fn] = self.original_method
+   end
 
-   for _, fn in ipairs(functions) do
-      local original_method = package_module[fn]
-      local spy = {
-         module = module,
-         fn = fn,
-         kind = "spy",
-         called = {},
-         revert = function() package_module[fn] = original_method end,
+   function self:update_called(arguments, returns, exception)
+      local call_result = {
+         args = arguments,
+         returns = returns,
+         exception = exception,
       }
-      spy.clear = function()
-         spy.called = {}
-      end;
+      table.insert(self.called, call_result)
+   end
+
+   return self
+end
+
+function tested_class.spy(module, fn)
+   local self = new_test_double(module, fn, "spy");
+   (package.loaded[module])[fn] = function(...)
+      local packed_result = table.pack(pcall(self.original_method, ...))
+      local err = packed_result[1] == true and packed_result[2] or nil
+      self:update_called(table.pack(...), packed_result, err)
+      return table.unpack(packed_result, 2, packed_result.n)
+   end
+   return self
+end
+
+function tested_class.spies(module, functions)
+   local spies = {}
+   for i, fn in ipairs(functions) do
+      spies[i] = tested_class.spy(module, fn)
+   end
+   return { kind = "bag", bag = spies }
+end
+
+local function new_stub_partial(stub, called_with)
+   local self = setmetatable({}, { __index = types.StubPartial })
+
+   function self:returns(...)
+      local canned_value = {
+         arguments = called_with,
+         returns = table.pack(...),
+      }
+      table.insert(stub.canned_values, canned_value)
+      return stub
+   end
+
+   function self:throws_exception(exception)
+      local canned_value = {
+         arguments = called_with,
+         exception = exception,
+      }
+      table.insert(stub.canned_values, canned_value)
+      return stub
+   end
+
+   return self
+end
 
 
-      (package.loaded[module])[fn] = function(...)
 
-         local packed_result = table.pack(original_method(...))
-         table.insert(spy.called, {
-            arguments = table.pack(...),
-            returns = packed_result,
-         })
-         return table.unpack(packed_result)
+local function deep_compare(tbl1, tbl2)
+   if tbl1 == tbl2 then
+      return true
+   elseif type(tbl1) == "table" and type(tbl2) == "table" then
+      for key1, value1 in pairs(tbl1) do
+         local value2 = tbl2[key1]
+
+         if value2 == nil then
+
+            return false
+         elseif value1 ~= value2 then
+            if type(value1) == "table" and type(value2) == "table" then
+               if not deep_compare(value1, value2) then
+                  return false
+               end
+            else
+               return false
+            end
+         end
       end
 
-      table.insert(spies, spy)
+
+      for key2, _ in pairs(tbl2) do
+         if tbl1[key2] == nil then
+            return false
+         end
+      end
+
+      return true
    end
 
-   if (type(fn_or_functions) == "string") then
-      return spies[1]
-   else
-      return { kind = "bag", bag = spies }
-   end
+   return false
 end
 
 function tested_class.stub(module, fn)
-   validate_double_is_installable(module, { fn })
+   local self = new_test_double(module, fn, "stub")
+   self.default_returns = table.pack(nil)
+   self.canned_values = {}
 
-   local package_module = package.loaded[module]
-   local original_fn = package_module[fn]
-   local stub = {
-      module = module,
-      fn = fn,
-      kind = "stub",
-      called = {},
-      revert = function() package_module[fn] = original_fn end,
-   }
-   stub.clear = function()
-      stub.called = {}
-   end;
-
-
-   (package.loaded[module])[fn] = function(...)
-
-      local packed_result = table.pack(original_fn(...))
-      table.insert(stub.called, {
-         arguments = table.pack(...),
-         returns = packed_result,
-      })
-      return table.unpack(packed_result)
+   function self:default(...)
+      self.default_returns = table.pack(...)
+      return self
    end
 
-   return stub
+   function self:called_with(...)
+      return new_stub_partial(self, table.pack(...))
+   end
+
+   function self:reset()
+      self.default_returns = table.pack(nil)
+      self.canned_values = {}
+   end
+
+   (package.loaded[module])[fn] = function(...)
+      local returns = self.default_returns
+      local arguments = table.pack(...)
+
+      local exception
+      for _, value in ipairs(self.canned_values) do
+         if deep_compare(value.arguments, arguments) then
+            if value.exception ~= nil then exception = value.exception end
+            returns = value.returns
+            break
+         end
+      end
+
+      self:update_called(arguments, returns, exception)
+
+      if exception then error(exception, 0) end
+      return table.unpack(returns)
+   end
+
+   return self
+end
+
+function tested_class.fake(module, fn, replacement)
+   local self = new_test_double(module, fn, "fake");
+
+   (package.loaded[module])[fn] = function(...)
+      local packed_result = table.pack(pcall(replacement, ...))
+      local err = packed_result[1] == true and packed_result[2] or nil
+      self:update_called(table.pack(...), packed_result, err)
+      return table.unpack(packed_result, 2, packed_result.n)
+   end
+
+   return self
+end
+
+function tested_class.fake_module(module, replacement)
+   package.loaded[module] = replacement
+   local functions = {}
+   for k, v in pairs(package.loaded[module]) do
+      if type(v) == "function" then table.insert(functions, k) end
+   end
+   return tested_class.spies(module, functions)
 end
 
 function tested_class.run_tests(tests, options)
