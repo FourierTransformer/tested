@@ -5,8 +5,13 @@ local tested = require("tested_object")
 
 
 
-local _pack = pack or table.pack
-local _unpack = table.unpack or function(...) return { ... } end
+
+local _pack = table.pack or function(...)
+   local t = { ... }
+   t.n = select('#', ...)
+   return t
+end
+local _unpack = unpack or table.unpack
 
 local tested_class = { loaded_modules = {} }
 

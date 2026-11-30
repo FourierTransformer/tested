@@ -5,8 +5,13 @@ local tested = require("tested_object")
 
 global pack: function
 global unpack: function
-local _pack = pack or table.pack
-local _unpack = table.unpack or function(...): any return {...} end
+-- for Lua 5.1/LuaJIT
+local _pack = table.pack or function<T> (...:T): table.PackTable<T>
+    local t: table.PackTable<T> = { ... }
+    t.n = select('#', ...)
+    return t
+end
+local _unpack = unpack or table.unpack
 
 local tested_class: types.TestedClass = {loaded_modules = {}}
 
@@ -189,7 +194,7 @@ end
 function tested_class.spy(module: string, fn: string): types.Spy
    local self: types.Spy = TestDoubleImpl.new(module, fn, "spy")
    (package.loaded[module] as {string: function})[fn] = function(...: any): any
-      local packed_result = _pack(pcall(self.original_method, ...))
+      local packed_result = _pack(pcall(self.original_method, ...) as any)
       local err = packed_result[1] == true and packed_result[2] or nil
       self:update_called(_pack(...), packed_result, err)
       return _unpack(packed_result, 2, packed_result.n as integer)
@@ -281,7 +286,7 @@ function tested_class.stub(module: string, fn: string): types.Stub
    end
 
    function self:called_with(...): types.StubPartial
-      return StubPartialImpl.new(self, _pack(...))
+      return StubPartialImpl.new(self, _pack(...) as table)
    end
 
    function self:reset(): types.Stub
@@ -315,7 +320,7 @@ function tested_class.fake(module: string, fn: string, replacement: function): t
    local self: types.Fake = TestDoubleImpl.new(module, fn, "fake")
 
    (package.loaded[module] as {string: function})[fn] = function(...: any): any
-      local packed_result = _pack(pcall(replacement, ...))
+      local packed_result = _pack(pcall(replacement, ...) as any)
       local err = packed_result[1] == true and packed_result[2] or nil
       self:update_called(_pack(...), packed_result, err)
       return _unpack(packed_result, 2, packed_result.n as integer)
