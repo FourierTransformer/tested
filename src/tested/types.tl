@@ -251,7 +251,7 @@ local record types
       spy: function(module: string, fn: string): Spy
       spies: function(module: string, functions: {string}): Bag
       stub: function(module: string, fn: string): Stub
-      fake: function(module: string, fn: string, replacement: function): types.Fake
+      fake: function(module: string, fn: string, replacement: function): Fake
       fake_module: function(module: string, replacement: table): Bag
 
       run_tests: function(tests: {Tested}, options?: TestedAPIOptions): TestRunnerOutput

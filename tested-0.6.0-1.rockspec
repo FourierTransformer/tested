@@ -40,6 +40,7 @@ build = {
       tested_object = "build/tested_object.lua",
 
       ["tested.assert_table"] = "build/tested/assert_table.lua",
+      ["tested.doubles"] = "build/tested/doubles.lua",
       ["tested.cli"] = "build/tested/cli.lua",
       ["tested.file_loader"] = "build/tested/file_loader.lua",
       ["tested.main"] = "build/tested/main.lua",
