@@ -132,6 +132,10 @@ local record tested
       -- doubles
       doubles: {string: {string: TestDouble}}
 
+      -- doubles helpers
+      double: function(self, module: string, fn: string): TestDouble
+      stub: function(self, module: string, fn: string): Stub
+
       -- test running
       run: function(self: Tested, options?: TestedAPIOptions): TestedOutput
    end

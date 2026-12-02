@@ -139,12 +139,13 @@ local function validate_double_is_installable(module, fn)
          assert(package.loaded[module] == nil, "tested.spy should be called with the module to spy on before it has been loaded")
       end
 
-      require(module)
+      local ok, err = pcall(require, module)
+      if not ok then error("In '" .. debug.getinfo(3, "S").short_src .. "':' Unable to require module: " .. module, 0) end
    end
    tested_class.loaded_modules[module] = shared.is_c_package(module) and "c" or "lua"
 
    assert(type(package.loaded[module]) == "table", "The module '" .. module .. "' must be a table, but appears to be a '" .. type(package.loaded[module]) .. "'")
-   assert(type((package.loaded[module])[fn]) == "function", "Test doubles can only be installed on functions, and " .. module .. "." .. fn .. " appears to be a " .. type((package.loaded[module])[fn]))
+   assert(type((package.loaded[module])[fn]) == "function", "Test doubles can only be installed on functions, " .. module .. "." .. fn .. " appears to be: " .. type((package.loaded[module])[fn]))
 end
 
 

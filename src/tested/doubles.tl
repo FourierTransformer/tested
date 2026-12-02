@@ -21,17 +21,13 @@ end
 --
 -- ALL Test doubles inherit these
 --
-function doubles.TestDouble.new<T is types.TestDouble>(module: string, fn: string, kind: types.Doubles): T
-   local self: types.TestDouble = setmetatable({}, {__index = doubles.TestDouble})
-
+function doubles.TestDouble:init(module: string, fn: string, kind: types.Doubles)
    self.module = module
    self.fn = fn
    self.kind = kind
    self.called = {}
 
    self.original_method = (package.loaded[module] as {string: function})[fn]
-
-   return self
 end
 
 function doubles.TestDouble:update_called(arguments: {any}, returns: {any}, exception?: any)
@@ -55,8 +51,10 @@ end
 --
 -- Spy
 --
+local spy_meta: metatable<types.Spy> = {__index = doubles.TestDouble}
 function doubles.Spy.new(module: string, fn: string): types.Spy
-   local self: types.Spy = doubles.TestDouble.new(module, fn, "spy")
+   local self: types.Spy = setmetatable({}, spy_meta)
+   self:init(module, fn, "spy")
    (package.loaded[module] as {string: function})[fn] = function(...: any): any
       local packed_result = _pack(pcall(self.original_method, ...) as any)
       local err = packed_result[1] == false and packed_result[2] or nil
@@ -70,8 +68,9 @@ end
 --
 -- Stub
 --
+local stub_partial_meta: metatable<types.StubPartial> = {__index = doubles.StubPartial}
 function doubles.StubPartial.new(stub: types.Stub, called_with: table): types.StubPartial
-   local self: types.StubPartial = setmetatable({}, {__index = doubles.StubPartial})
+   local self: types.StubPartial = setmetatable({}, stub_partial_meta)
    self.stub = stub
    self.called_with = called_with
    return self
@@ -131,8 +130,11 @@ local function deep_compare(tbl1: table, tbl2: table): boolean
    return false
 end
 
+local stub_meta: metatable<types.Stub> = {__index = doubles.Stub}
+setmetatable(doubles.Stub, {__index=doubles.TestDouble})
 function doubles.Stub.new(module: string, fn: string): types.Stub
-   local self: types.Stub = setmetatable(doubles.TestDouble.new(module, fn, "stub"), {__index = doubles.Stub})
+   local self: types.Stub = setmetatable({}, stub_meta)
+   self:init(module, fn, "stub")
    self.default_returns = _pack(nil)
    self.canned_values = {}
 
@@ -175,8 +177,10 @@ end
 --
 -- Fakes
 --
+local fake_meta: metatable<types.Fake> = {__index = doubles.TestDouble}
 function doubles.Fake.new(module: string, fn: string, replacement: function): types.Fake
-   local self: types.Fake = doubles.TestDouble.new(module, fn, "fake")
+   local self: types.Fake = setmetatable({}, fake_meta)
+   self:init(module, fn, "fake")
 
    (package.loaded[module] as {string: function})[fn] = function(...: any): any
       local packed_result = _pack(pcall(replacement, ...) as any)

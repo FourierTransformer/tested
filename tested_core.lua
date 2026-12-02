@@ -210,17 +210,13 @@ local doubles = { TestDouble = {}, Spy = {}, StubPartial = {}, Stub = {}, Fake =
 
 
 
-function doubles.TestDouble.new(module, fn, kind)
-   local self = setmetatable({}, { __index = doubles.TestDouble })
-
+function doubles.TestDouble:init(module, fn, kind)
    self.module = module
    self.fn = fn
    self.kind = kind
    self.called = {}
 
    self.original_method = (package.loaded[module])[fn]
-
-   return self
 end
 
 function doubles.TestDouble:update_called(arguments, returns, exception)
@@ -244,8 +240,10 @@ end
 
 
 
+local spy_meta = { __index = doubles.TestDouble }
 function doubles.Spy.new(module, fn)
-   local self = doubles.TestDouble.new(module, fn, "spy");
+   local self = setmetatable({}, spy_meta)
+   self:init(module, fn, "spy");
    (package.loaded[module])[fn] = function(...)
       local packed_result = _pack(pcall(self.original_method, ...))
       local err = packed_result[1] == false and packed_result[2] or nil
@@ -259,8 +257,9 @@ end
 
 
 
+local stub_partial_meta = { __index = doubles.StubPartial }
 function doubles.StubPartial.new(stub, called_with)
-   local self = setmetatable({}, { __index = doubles.StubPartial })
+   local self = setmetatable({}, stub_partial_meta)
    self.stub = stub
    self.called_with = called_with
    return self
@@ -320,8 +319,11 @@ local function deep_compare(tbl1, tbl2)
    return false
 end
 
+local stub_meta = { __index = doubles.Stub }
+setmetatable(doubles.Stub, { __index = doubles.TestDouble })
 function doubles.Stub.new(module, fn)
-   local self = setmetatable(doubles.TestDouble.new(module, fn, "stub"), { __index = doubles.Stub })
+   local self = setmetatable({}, stub_meta)
+   self:init(module, fn, "stub")
    self.default_returns = _pack(nil)
    self.canned_values = {};
 
@@ -364,8 +366,10 @@ end
 
 
 
+local fake_meta = { __index = doubles.TestDouble }
 function doubles.Fake.new(module, fn, replacement)
-   local self = doubles.TestDouble.new(module, fn, "fake");
+   local self = setmetatable({}, fake_meta)
+   self:init(module, fn, "fake");
 
    (package.loaded[module])[fn] = function(...)
       local packed_result = _pack(pcall(replacement, ...))
@@ -1623,6 +1627,19 @@ function tested:after_each(fn)
    self.after_each_fn = fn
 end
 
+function tested:double(module, fn)
+   assert(self.doubles[module] ~= nil, "")
+   assert(self.doubles[module][fn] ~= nil, "")
+   return self.doubles[module][fn]
+end
+
+function tested:stub(module, fn)
+   local double = self:double(module, fn)
+   if double.kind == "stub" then
+      return double
+   end
+   error("Not a stub bub")
+end
 
 local function should_skip_test(test, run_only, options)
    if run_only and test.kind ~= "only" then
@@ -2075,12 +2092,13 @@ local function validate_double_is_installable(module, fn)
          assert(package.loaded[module] == nil, "tested.spy should be called with the module to spy on before it has been loaded")
       end
 
-      require(module)
+      local ok, err = pcall(require, module)
+      if not ok then error("In '" .. debug.getinfo(3, "S").short_src .. "':' Unable to require module: " .. module, 0) end
    end
    tested_class.loaded_modules[module] = shared.is_c_package(module) and "c" or "lua"
 
    assert(type(package.loaded[module]) == "table", "The module '" .. module .. "' must be a table, but appears to be a '" .. type(package.loaded[module]) .. "'")
-   assert(type((package.loaded[module])[fn]) == "function", "Test doubles can only be installed on functions, and " .. module .. "." .. fn .. " appears to be a " .. type((package.loaded[module])[fn]))
+   assert(type((package.loaded[module])[fn]) == "function", "Test doubles can only be installed on functions, " .. module .. "." .. fn .. " appears to be: " .. type((package.loaded[module])[fn]))
 end
 
 

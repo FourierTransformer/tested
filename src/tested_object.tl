@@ -119,6 +119,19 @@ function tested:after_each(fn: function())
    self.after_each_fn = fn
 end
 
+function tested:double(module:string, fn: string): types.TestDouble
+   assert(self.doubles[module] ~= nil, "")
+   assert(self.doubles[module][fn] ~= nil, "")
+   return self.doubles[module][fn]
+end
+
+function tested:stub(module: string, fn: string): types.Stub
+   local double = self:double(module, fn)
+   if double is types.Stub then
+      return double
+   end
+   error("Not a stub bub")
+end
 
 local function should_skip_test(test: types.Test, run_only: boolean, options: types.TestOptions): types.TestResult, string
    if run_only and test.kind ~= "only" then

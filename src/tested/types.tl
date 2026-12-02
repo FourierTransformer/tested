@@ -202,6 +202,7 @@ local record types
       called: {DoubleCall}
       clear: function(self)
       revert: function(self)
+      init: function(self, module: string, fn: string, kind: types.Doubles)
 
       update_called: function(self, arguments: {any}, returns: {any}, exception?: any)
    end
@@ -271,6 +272,10 @@ local record types
       after_each_fn: function
 
       doubles: {string: {string: TestDouble}}
+
+      -- doubles helpers
+      double: function(self, module: string, fn: string): TestDouble
+      stub: function(self, module: string, fn: string): Stub
 
       -- actual tests
       -- teal currently doesn't support polymorphism, so we gotta kinda handle it ourselves

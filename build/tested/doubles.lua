@@ -21,17 +21,13 @@ local doubles = { TestDouble = {}, Spy = {}, StubPartial = {}, Stub = {}, Fake =
 
 
 
-function doubles.TestDouble.new(module, fn, kind)
-   local self = setmetatable({}, { __index = doubles.TestDouble })
-
+function doubles.TestDouble:init(module, fn, kind)
    self.module = module
    self.fn = fn
    self.kind = kind
    self.called = {}
 
    self.original_method = (package.loaded[module])[fn]
-
-   return self
 end
 
 function doubles.TestDouble:update_called(arguments, returns, exception)
@@ -55,8 +51,10 @@ end
 
 
 
+local spy_meta = { __index = doubles.TestDouble }
 function doubles.Spy.new(module, fn)
-   local self = doubles.TestDouble.new(module, fn, "spy");
+   local self = setmetatable({}, spy_meta)
+   self:init(module, fn, "spy");
    (package.loaded[module])[fn] = function(...)
       local packed_result = _pack(pcall(self.original_method, ...))
       local err = packed_result[1] == false and packed_result[2] or nil
@@ -70,8 +68,9 @@ end
 
 
 
+local stub_partial_meta = { __index = doubles.StubPartial }
 function doubles.StubPartial.new(stub, called_with)
-   local self = setmetatable({}, { __index = doubles.StubPartial })
+   local self = setmetatable({}, stub_partial_meta)
    self.stub = stub
    self.called_with = called_with
    return self
@@ -131,8 +130,11 @@ local function deep_compare(tbl1, tbl2)
    return false
 end
 
+local stub_meta = { __index = doubles.Stub }
+setmetatable(doubles.Stub, { __index = doubles.TestDouble })
 function doubles.Stub.new(module, fn)
-   local self = setmetatable(doubles.TestDouble.new(module, fn, "stub"), { __index = doubles.Stub })
+   local self = setmetatable({}, stub_meta)
+   self:init(module, fn, "stub")
    self.default_returns = _pack(nil)
    self.canned_values = {};
 
@@ -175,8 +177,10 @@ end
 
 
 
+local fake_meta = { __index = doubles.TestDouble }
 function doubles.Fake.new(module, fn, replacement)
-   local self = doubles.TestDouble.new(module, fn, "fake");
+   local self = setmetatable({}, fake_meta)
+   self:init(module, fn, "fake");
 
    (package.loaded[module])[fn] = function(...)
       local packed_result = _pack(pcall(replacement, ...))
