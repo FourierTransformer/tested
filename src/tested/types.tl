@@ -176,6 +176,76 @@ local record types
       retry_delay: number
    end
 
+   enum ModuleType
+      "c"
+      "lua"
+   end
+
+   interface DoubleCall
+      args: {any}
+      returns: {any}
+      exception: any
+   end
+
+   enum Doubles
+      "spy"
+      "stub"
+      "fake"
+      "bag"
+   end
+
+   interface TestDouble
+      module: string
+      fn: string
+      kind: Doubles
+      original_method: function
+      called: {DoubleCall}
+      clear: function(self)
+      revert: function(self)
+      init: function(self, module: string, fn: string, kind: types.Doubles)
+
+      update_called: function(self, arguments: {any}, returns: {any}, exception?: any)
+   end
+
+   interface StubArgsResponses
+      arguments: {any}
+      returns: {any}
+      exception: any
+   end
+
+   interface StubPartial
+      stub: Stub
+      called_with: table
+      returns: function(self, any): Stub
+      throws_exception: function(self, exception: string): Stub
+   end
+
+   interface Spy is TestDouble where self.kind == "spy" end
+   interface Stub is TestDouble where self.kind == "stub"
+      default_returns: {any}
+      canned_values: {StubArgsResponses}
+
+      -- moved for pre-test, then re-installed after
+      _default_returns_pre: {any}
+      _canned_values_pre: {types.StubArgsResponses}
+
+      -- not sure if these should maybe be privatized.
+      backup_pre_test: function(self)
+      restore_pre_test: function(self)
+
+      default: function(self, ...:any): Stub
+      called_with: function(self, ...:any): StubPartial
+      reset: function(self): Stub
+      clone: function(self): Stub
+   end
+   interface Fake is TestDouble where self.kind == "fake" end
+   interface Bag is TestDouble where self.kind == "bag" bag: {TestDouble} end
+
+   interface InitializerOptions
+      filename: string
+      doubles: {TestDouble}
+   end
+
    interface TestedClass
       -- asserts
       assert: function<T>(assertion: Assertion<T>): boolean, string
@@ -185,7 +255,15 @@ local record types
       assert_throws_exception: function(assertion: ExceptionAssertion): boolean, string
 
       -- initializer
-      new: function(filename?: string): Tested
+      new: function(options?: InitializerOptions): Tested
+
+      -- Test Doubles
+      loaded_modules: {string: ModuleType}
+      spy: function(module: string, fn: string): Spy
+      spies: function(module: string, functions: {string}): Bag
+      stub: function(module: string, fn: string): Stub
+      fake: function(module: string, fn: string, replacement: function): Fake
+      fake_module: function(module: string, replacement: table): Bag
 
       run_tests: function(tests: {Tested}, options?: TestedAPIOptions): TestRunnerOutput
       combine_results: function(tests_output: {TestedOutput}): TestRunnerOutput
@@ -197,10 +275,17 @@ local record types
       tests: {Test}
       run_only_tests: boolean
       filename: string
+      _class: TestedClass
       before_fn: function
       after_fn: function
       before_each_fn: function
       after_each_fn: function
+
+      doubles: {string: {string: TestDouble}}
+
+      -- doubles helpers
+      double: function(self, module: string, fn: string): TestDouble
+      stub: function(self, module: string, fn: string): Stub
 
       -- actual tests
       -- teal currently doesn't support polymorphism, so we gotta kinda handle it ourselves
