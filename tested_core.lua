@@ -325,7 +325,11 @@ function doubles.Stub.new(module, fn)
    local self = setmetatable({}, stub_meta)
    self:init(module, fn, "stub")
    self.default_returns = _pack(nil)
-   self.canned_values = {};
+   self.canned_values = {}
+
+
+   self._default_returns_pre = _pack(nil)
+   self._canned_values_pre = {};
 
    (package.loaded[module])[fn] = function(...)
       local returns = self.default_returns
@@ -347,6 +351,51 @@ function doubles.Stub.new(module, fn)
    end
 
    return self
+end
+
+
+
+local function is_iterable(val)
+   if type(val) == 'table' then return true end
+   local mt = getmetatable(val)
+   return mt and mt.__pairs and true
+end
+
+local function assert_arg_iterable(val)
+   if not is_iterable(val) then
+      error("iterable")
+   end
+end
+
+local function cycle_aware_copy(t, cache)
+   if type(t) ~= 'table' then return t end
+   if cache[t] then return cache[t] end
+   assert_arg_iterable(t)
+   local res = {}
+   cache[t] = res
+   local mt = getmetatable(t)
+   for k, v in pairs(t) do
+      res[cycle_aware_copy(k, cache)] = cycle_aware_copy(v, cache)
+   end
+   setmetatable(res, mt)
+   return res
+end
+
+local function deepcopy(t)
+   return cycle_aware_copy(t, {})
+end
+
+function doubles.Stub:backup_pre_test()
+   self._default_returns_pre = deepcopy(self.default_returns)
+   self._canned_values_pre = deepcopy(self.canned_values)
+end
+
+function doubles.Stub:restore_pre_test()
+   self.default_returns = self._default_returns_pre
+   self._default_returns_pre = nil
+
+   self.canned_values = self._canned_values_pre
+   self._canned_values_pre = nil
 end
 
 function doubles.Stub:default(...)
@@ -1749,8 +1798,21 @@ end
 
 local function clear_test_doubles(self)
    for _module, doubles_bundle in pairs(self.doubles) do
-      for _function, double in pairs(doubles_bundle) do
+      for _fn, double in pairs(doubles_bundle) do
          double:clear()
+         if double.kind == "stub" then
+            double:backup_pre_test()
+         end
+      end
+   end
+end
+
+local function restore_stubs(self)
+   for _module, doubles_bundle in pairs(self.doubles) do
+      for _fn, double in pairs(doubles_bundle) do
+         if double.kind == "stub" then
+            double:restore_pre_test()
+         end
       end
    end
 end
@@ -1849,6 +1911,7 @@ local function run_test(self, test, test_output)
 
    restore_os_exit(test.fn, original_os_exit)
    restore()
+   restore_stubs(self)
 
 
    adjust_for_expected(test.options.expected, test_output)

@@ -138,6 +138,10 @@ function doubles.Stub.new(module: string, fn: string): types.Stub
    self.default_returns = _pack(nil)
    self.canned_values = {}
 
+   -- storage for the "pre-test" values
+   self._default_returns_pre = _pack(nil)
+   self._canned_values_pre = {}
+
    (package.loaded[module] as {string: function})[fn] = function(...: any): any
       local returns = self.default_returns
       local arguments = _pack(...)
@@ -158,6 +162,51 @@ function doubles.Stub.new(module: string, fn: string): types.Stub
    end
 
    return self
+end
+
+-- is_iterable, assert_arg_iterable, cycle_aware_copy, and deepcopy are from Penlight - MIT
+-- they have been slightly modified to be shifted out, but all functionality should remain
+local function is_iterable (val): boolean
+   if type(val) == 'table' then return true end
+    local mt = getmetatable(val)
+    return mt and mt.__pairs and true
+end
+
+local function assert_arg_iterable (val)
+    if not is_iterable(val) then
+        error("iterable")
+    end
+end
+
+local function cycle_aware_copy<T>(t: T, cache: table): T
+    if type(t) ~= 'table' then return t end
+    if cache[t] then return cache[t] as T end
+    assert_arg_iterable(t)
+    local res: table = {}
+    cache[t] = res
+    local mt = getmetatable(t)
+    for k,v in pairs(t as {any:any}) do
+        res[cycle_aware_copy(k, cache)] = cycle_aware_copy(v, cache)
+    end
+    setmetatable(res as T, mt)
+    return res as T
+end
+
+local function deepcopy<T>(t: T): T
+    return cycle_aware_copy(t,{})
+end
+
+function doubles.Stub:backup_pre_test()
+   self._default_returns_pre = deepcopy(self.default_returns)
+   self._canned_values_pre = deepcopy(self.canned_values)
+end
+
+function doubles.Stub:restore_pre_test()
+   self.default_returns = self._default_returns_pre
+   self._default_returns_pre = nil
+
+   self.canned_values = self._canned_values_pre
+   self._canned_values_pre = nil
 end
 
 function doubles.Stub:default(...: any): types.Stub

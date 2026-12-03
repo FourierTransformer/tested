@@ -241,8 +241,21 @@ end
 
 local function clear_test_doubles(self: types.Tested)
    for _module, doubles_bundle in pairs(self.doubles) do
-      for _function, double in pairs(doubles_bundle) do
+      for _fn, double in pairs(doubles_bundle) do
          double:clear()
+         if double is types.Stub then
+            double:backup_pre_test()
+         end
+      end
+   end
+end
+
+local function restore_stubs(self: types.Tested)
+   for _module, doubles_bundle in pairs(self.doubles) do
+      for _fn, double in pairs(doubles_bundle) do
+         if double is types.Stub then
+            double:restore_pre_test()
+         end
       end
    end
 end
@@ -341,6 +354,7 @@ local function run_test(self: types.Tested, test: types.Test, test_output: types
 
    restore_os_exit(test.fn, original_os_exit)
    restore()
+   restore_stubs(self)
 
    -- only adjust for tests that are run. Otherwise the skips when filtering or tested.skip will trigger
    adjust_for_expected(test.options.expected, test_output)

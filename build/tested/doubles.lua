@@ -136,7 +136,11 @@ function doubles.Stub.new(module, fn)
    local self = setmetatable({}, stub_meta)
    self:init(module, fn, "stub")
    self.default_returns = _pack(nil)
-   self.canned_values = {};
+   self.canned_values = {}
+
+
+   self._default_returns_pre = _pack(nil)
+   self._canned_values_pre = {};
 
    (package.loaded[module])[fn] = function(...)
       local returns = self.default_returns
@@ -158,6 +162,51 @@ function doubles.Stub.new(module, fn)
    end
 
    return self
+end
+
+
+
+local function is_iterable(val)
+   if type(val) == 'table' then return true end
+   local mt = getmetatable(val)
+   return mt and mt.__pairs and true
+end
+
+local function assert_arg_iterable(val)
+   if not is_iterable(val) then
+      error("iterable")
+   end
+end
+
+local function cycle_aware_copy(t, cache)
+   if type(t) ~= 'table' then return t end
+   if cache[t] then return cache[t] end
+   assert_arg_iterable(t)
+   local res = {}
+   cache[t] = res
+   local mt = getmetatable(t)
+   for k, v in pairs(t) do
+      res[cycle_aware_copy(k, cache)] = cycle_aware_copy(v, cache)
+   end
+   setmetatable(res, mt)
+   return res
+end
+
+local function deepcopy(t)
+   return cycle_aware_copy(t, {})
+end
+
+function doubles.Stub:backup_pre_test()
+   self._default_returns_pre = deepcopy(self.default_returns)
+   self._canned_values_pre = deepcopy(self.canned_values)
+end
+
+function doubles.Stub:restore_pre_test()
+   self.default_returns = self._default_returns_pre
+   self._default_returns_pre = nil
+
+   self.canned_values = self._canned_values_pre
+   self._canned_values_pre = nil
 end
 
 function doubles.Stub:default(...)

@@ -71,6 +71,7 @@ Apart from dependencies specified in the rockspec, parts of the following are in
 - A function from [Luacov](https://github.com/lunarmodules/luacov) code to help merge stats files in process - MIT
 - Bundles [dkjson.lua](https://dkolf.de/dkjson-lua/)'s encoder for writing test output as JSON - MIT
 - Bundles a polyfill for `package.searchpath` for Lua 5.1 from [Penlight](https://lunarmodules.github.io/Penlight/) - MIT
+- Bundles a slightly modified deepcopy function from [Penlight](https://lunarmodules.github.io/Penlight/) - MIT
 - Uses a modified LuaRocks test loader to support `luarocks test` - MIT
 - Uses the [fast deep table compare](https://gist.github.com/sapphyrus/fd9aeb871e3ce966cc4b0b969f62f539) from sapphyrus - MIT
 

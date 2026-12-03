@@ -241,8 +241,21 @@ end
 
 local function clear_test_doubles(self)
    for _module, doubles_bundle in pairs(self.doubles) do
-      for _function, double in pairs(doubles_bundle) do
+      for _fn, double in pairs(doubles_bundle) do
          double:clear()
+         if double.kind == "stub" then
+            double:backup_pre_test()
+         end
+      end
+   end
+end
+
+local function restore_stubs(self)
+   for _module, doubles_bundle in pairs(self.doubles) do
+      for _fn, double in pairs(doubles_bundle) do
+         if double.kind == "stub" then
+            double:restore_pre_test()
+         end
       end
    end
 end
@@ -341,6 +354,7 @@ local function run_test(self, test, test_output)
 
    restore_os_exit(test.fn, original_os_exit)
    restore()
+   restore_stubs(self)
 
 
    adjust_for_expected(test.options.expected, test_output)

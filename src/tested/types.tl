@@ -224,9 +224,19 @@ local record types
    interface Stub is TestDouble where self.kind == "stub"
       default_returns: {any}
       canned_values: {StubArgsResponses}
+
+      -- moved for pre-test, then re-installed after
+      _default_returns_pre: {any}
+      _canned_values_pre: {types.StubArgsResponses}
+
+      -- not sure if these should maybe be privatized.
+      backup_pre_test: function(self)
+      restore_pre_test: function(self)
+
       default: function(self, ...:any): Stub
       called_with: function(self, ...:any): StubPartial
       reset: function(self): Stub
+      clone: function(self): Stub
    end
    interface Fake is TestDouble where self.kind == "fake" end
    interface Bag is TestDouble where self.kind == "bag" bag: {TestDouble} end
