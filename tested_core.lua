@@ -1681,7 +1681,6 @@ local _ENV = _ENV
 package.preload[ "tested_object" ] = function( ... ) _ENV = _ENV;
 
 local logging = require("tested.libs.logging")
-local inspect = require("tested.libs.inspect")
 local shared = require("tested.libs.shared")
 
 local logger = logging.get_logger("tested")
@@ -1847,62 +1846,17 @@ local function captured_os_exit(code)
    error(prefix .. " intercepted — something tried to exit out of the process", 0)
 end
 
-
-
-
-
-
 local function wrap_assert(self, test_output)
-   local original_assert = self._class.assert
-   local original_assert_nil = self._class.assert_nil
    local counters = { total = 0, failed = 0 }
+   local previous = self._class.test_context
+   self._class.test_context = {
+      filename = self.filename,
+      name = test_output.name,
+      output = test_output,
+      counters = counters,
+   }
 
-   local function record_result(ok, err, assertion, line_number)
-      counters.total = counters.total + 1
-      local assertion_result = {
-         filename = self.filename,
-         line_number = line_number,
-         given = assertion.given,
-         should = assertion.should,
-      }
-      if ok == false then
-         counters.failed = counters.failed + 1
-         assertion_result.result = "FAIL"
-         assertion_result.error_message = err
-         if assertion.debug_var ~= nil then
-            if type(assertion.debug_var) == "table" then
-               assertion_result.error_message = "debug_var: " .. inspect.inspect(assertion.debug_var, {})
-            else
-               assertion_result.error_message = "debug_var: " .. tostring(assertion.debug_var)
-            end
-         end
-      else
-         assertion_result.result = "PASS"
-      end
-      table.insert(test_output.assertion_results, assertion_result)
-   end
-
-   self._class.assert = function(assertion)
-      local line_number = debug.getinfo(3, "l").currentline
-      logger:debug("%s (%s): Running assertion on line: %d", self.filename, test_output.name, line_number)
-      local ok, err = original_assert(assertion)
-      record_result(ok, err, assertion, line_number)
-      return ok, err
-   end
-
-   self._class.assert_nil = function(assertion)
-      local line_number = debug.getinfo(2, "l").currentline
-      logger:debug("%s (%s): Running assertion on line: %d", self.filename, test_output.name, line_number)
-      local ok, err = original_assert_nil(assertion)
-      record_result(ok, err, assertion, line_number)
-      return ok, err
-   end
-
-   local function restore()
-      self._class.assert = original_assert
-      self._class.assert_nil = original_assert_nil
-   end
-
+   local function restore() self._class.test_context = previous end
    return counters, restore
 end
 
@@ -2140,12 +2094,16 @@ end
 end
 
 
-local assert_table = require("tested.assert_table")
 local _doubles = require("tested.doubles")
+local assert_table = require("tested.assert_table")
+local inspect = require("tested.libs.inspect")
+local logging = require("tested.libs.logging")
 local shared = require("tested.libs.shared")
 local tested = require("tested_object")
 
-local tested_class = { loaded_modules = {} }
+local logger = logging.get_logger("tested")
+
+local tested_class = { loaded_modules = {}, test_context = {} }
 
 
 function tested_class.new(options)
@@ -2193,7 +2151,33 @@ function tested_class.new(options)
    return self
 end
 
-function tested_class.assert(assertion)
+local function record_result(ok, err, assertion, line_number)
+   local counters = tested_class.test_context.counters
+   counters.total = counters.total + 1
+   local assertion_result = {
+      filename = tested_class.test_context.filename,
+      line_number = line_number,
+      given = assertion.given,
+      should = assertion.should,
+   }
+   if ok == false then
+      counters.failed = counters.failed + 1
+      assertion_result.result = "FAIL"
+      assertion_result.error_message = err
+      if assertion.debug_var ~= nil then
+         if type(assertion.debug_var) == "table" then
+            assertion_result.error_message = "debug_var: " .. inspect.inspect(assertion.debug_var, {})
+         else
+            assertion_result.error_message = "debug_var: " .. tostring(assertion.debug_var)
+         end
+      end
+   else
+      assertion_result.result = "PASS"
+   end
+   table.insert(tested_class.test_context.output.assertion_results, assertion_result)
+end
+
+local function tested_assert(assertion)
    local errors = {}
    if assertion.expected == nil then table.insert(errors, "In assertion table, 'expected' is currently 'nil'.") end
    if assertion.actual == nil then table.insert(errors, "In assertion table, 'actual' is currently 'nil'.") end
@@ -2227,13 +2211,30 @@ function tested_class.assert(assertion)
 end
 
 
-function tested_class.assert_nil(assertion)
+function tested_class.assert(assertion)
+   local line_number = debug.getinfo(2, "l").currentline
+   logger:debug("%s (%s): Running assertion on line: %d", tested_class.test_context.filename, tested_class.test_context.name, line_number)
+   local ok, err = tested_assert(assertion)
+   record_result(ok, err, assertion, line_number)
+   return ok, err
+end
+
+
+local function assert_nil(assertion)
    assertion.should = assertion.should or "be nil"
    if assertion.actual == nil then
       return true, ""
    end
 
    return false, "Actual: " .. tostring(assertion.actual) .. "\nExpected: nil"
+end
+
+function tested_class.assert_nil(assertion)
+   local line_number = debug.getinfo(2, "l").currentline
+   logger:debug("%s (%s): Running assertion on line: %d", tested_class.test_context.filename, tested_class.test_context.name, line_number)
+   local ok, err = assert_nil(assertion)
+   record_result(ok, err, assertion, line_number)
+   return ok, err
 end
 
 function tested_class.assert_truthy(assertion)

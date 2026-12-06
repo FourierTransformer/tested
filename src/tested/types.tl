@@ -265,7 +265,22 @@ local record types
       doubles: {TestDouble}
    end
 
+   interface AssertCounters
+      total: integer
+      failed: integer
+   end
+
+   interface TestContext
+      filename: string
+      name: string
+      counters: AssertCounters
+      output: TestOutput
+   end
+
    interface TestedClass
+      -- context helper
+      test_context: TestContext
+
       -- asserts
       assert: function<T>(assertion: Assertion<T>): boolean, string
       assert_nil: function(assertion: BaseAssertion): boolean, string
@@ -285,6 +300,7 @@ local record types
       fake: function(module: string, fn: string, replacement: function): Fake
       fake_module: function(module: string, replacement: table): Bag
 
+      -- API for running tests
       run_tests: function(tests: {Tested}, options?: TestedAPIOptions): TestRunnerOutput
       combine_results: function(tests_output: {TestedOutput}): TestRunnerOutput
       format_results: function(output: TestRunnerOutput, display_format?: DisplayFormat, show?: {DisplayOptions}): string
