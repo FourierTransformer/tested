@@ -8,7 +8,7 @@ local tested = require("tested_object")
 
 local logger = logging.get_logger("tested")
 
-local tested_class = { loaded_modules = {}, test_context = {} }
+local tested_class = { loaded_modules = {} }
 
 
 function tested_class.new(options)
@@ -55,6 +55,12 @@ function tested_class.new(options)
 
    return self
 end
+
+
+
+
+
+
 
 local function record_result(ok, err, assertion, line_number)
    local counters = tested_class.test_context.counters
@@ -198,7 +204,7 @@ end
 
 function tested_class.spy(module, fn)
    validate_double_is_installable(module, fn)
-   return _doubles.Spy.new(module, fn, tested_class)
+   return _doubles.Spy.new(module, fn, tested_class.assert)
 end
 
 function tested_class.spies(module, functions)
@@ -211,7 +217,7 @@ end
 
 function tested_class.stub(module, fn)
    validate_double_is_installable(module, fn)
-   return _doubles.Stub.new(module, fn, tested_class)
+   return _doubles.Stub.new(module, fn, tested_class.assert)
 end
 
 function tested_class.stubs(module, functions)
@@ -224,7 +230,7 @@ end
 
 function tested_class.fake(module, fn, replacement)
    validate_double_is_installable(module, fn)
-   return _doubles.Fake.new(module, fn, replacement, tested_class)
+   return _doubles.Fake.new(module, fn, replacement, tested_class.assert)
 end
 
 function tested_class.run_tests(tests, options)

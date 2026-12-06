@@ -253,12 +253,12 @@ end
 
 
 
-function doubles.TestDouble:init(module, fn, kind, tested)
+function doubles.TestDouble:init(module, fn, kind, assert_fn)
    self.module = module
    self.fn = fn
    self.kind = kind
    self.called = {}
-   self.tested = tested
+   self.assert_fn = assert_fn
 
    self.original_method = (package.loaded[module])[fn]
 end
@@ -275,7 +275,7 @@ end
 
 function doubles.DoubleCall:assert_called_with(...)
    local packed_args = _pack(...)
-   self.test_double.tested.assert({
+   self.test_double.assert_fn({
       given = ("the test double %s.%s"):format(self.test_double.module, self.test_double.fn),
       should = ("be called with %s"):format(safe_concat(packed_args, ", ")),
       expected = packed_args,
@@ -285,7 +285,7 @@ end
 
 function doubles.DoubleCall:assert_returned(...)
    local packed_return = _pack(...)
-   self.test_double.tested.assert({
+   self.test_double.assert_fn({
       given = ("%s.%s"):format(self.test_double.module, self.test_double.fn),
       should = ("return with %s"):format(safe_concat(packed_return, ", ")),
       expected = packed_return,
@@ -294,7 +294,7 @@ function doubles.DoubleCall:assert_returned(...)
 end
 
 function doubles.DoubleCall:threw_error()
-   self.test_double.tested.assert({
+   self.test_double.assert_fn({
       given = ("the test double %s.%s"):format(self.test_double.module, self.test_double.fn),
       should = "throws an error",
       expected = true,
@@ -317,7 +317,7 @@ function doubles.TestDouble:revert()
 end
 
 function doubles.TestDouble:assert_called()
-   self.tested.assert({
+   self.assert_fn({
       given = ("the test double %s.%s"):format(self.module, self.fn),
       should = "be called at least once",
       expected = true,
@@ -327,7 +327,7 @@ function doubles.TestDouble:assert_called()
 end
 
 function doubles.TestDouble:assert_called_times(times)
-   self.tested.assert({
+   self.assert_fn({
       given = ("the test double %s.%s"):format(self.module, self.fn),
       should = ("be called %d times"):format(times),
       expected = times,
@@ -343,7 +343,7 @@ function doubles.TestDouble:assert_called_with(...)
       local matched_args = deep_compare(test_call.args, packed_args)
       if matched_args == true then success = true; break end
    end
-   self.tested.assert({
+   self.assert_fn({
       given = ("the test double %s.%s"):format(self.module, self.fn),
       should = ("be called with %s"):format(safe_concat(packed_args, ", ")),
       expected = true,
@@ -359,7 +359,7 @@ function doubles.TestDouble:assert_returned(...)
       local matched_args = deep_compare(test_call.returns, packed_returns)
       if matched_args == true then success = true; break end
    end
-   self.tested.assert({
+   self.assert_fn({
       given = ("the test double %s.%s"):format(self.module, self.fn),
       should = ("return %s"):format(safe_concat(packed_returns, ", ")),
       expected = true,
@@ -373,7 +373,7 @@ function doubles.TestDouble:threw_error()
    for _, test_call in ipairs(self.called) do
       if test_call.exception then success = true; break end
    end
-   self.tested.assert({
+   self.assert_fn({
       given = ("the test double %s.%s"):format(self.module, self.fn),
       should = "throws an error",
       expected = true,
@@ -401,9 +401,9 @@ end
 
 
 local spy_meta = { __index = doubles.TestDouble }
-function doubles.Spy.new(module, fn, tested)
+function doubles.Spy.new(module, fn, assert_fn)
    local self = setmetatable({}, spy_meta)
-   self:init(module, fn, "spy", tested);
+   self:init(module, fn, "spy", assert_fn);
    (package.loaded[module])[fn] = function(...)
       local packed_result = _pack(pcall(self.original_method, ...))
       local err = packed_result[1] == false and packed_result[2] or nil
@@ -445,9 +445,9 @@ end
 
 local stub_meta = { __index = doubles.Stub }
 setmetatable(doubles.Stub, { __index = doubles.TestDouble })
-function doubles.Stub.new(module, fn, tested)
+function doubles.Stub.new(module, fn, assert_fn)
    local self = setmetatable({}, stub_meta)
-   self:init(module, fn, "stub", tested)
+   self:init(module, fn, "stub", assert_fn)
    self.default_returns = _pack(nil)
    self.canned_values = {}
 
@@ -540,9 +540,9 @@ end
 
 
 local fake_meta = { __index = doubles.TestDouble }
-function doubles.Fake.new(module, fn, replacement, tested)
+function doubles.Fake.new(module, fn, replacement, assert_fn)
    local self = setmetatable({}, fake_meta)
-   self:init(module, fn, "fake", tested);
+   self:init(module, fn, "fake", assert_fn);
 
    (package.loaded[module])[fn] = function(...)
       local packed_result = _pack(pcall(replacement, ...))
@@ -1846,18 +1846,15 @@ local function captured_os_exit(code)
    error(prefix .. " intercepted — something tried to exit out of the process", 0)
 end
 
-local function wrap_assert(self, test_output)
+local function setup_context(self, test_output)
    local counters = { total = 0, failed = 0 }
-   local previous = self._class.test_context
    self._class.test_context = {
       filename = self.filename,
       name = test_output.name,
       output = test_output,
       counters = counters,
    }
-
-   local function restore() self._class.test_context = previous end
-   return counters, restore
+   return counters
 end
 
 
@@ -1981,7 +1978,7 @@ local function run_test(self, test, test_output)
 
    if self.before_each_fn then logger:debug("%s: Running before_each function", self.filename); self.before_each_fn() end
 
-   local assertions, restore = wrap_assert(self, test_output)
+   local assertions = setup_context(self, test_output)
    local original_os_exit = swap_os_exit(test.fn)
 
    local ok, err = xpcall(test.fn, xpcall_handler)
@@ -1989,7 +1986,7 @@ local function run_test(self, test, test_output)
    logger:debug("%s (%s): Current Test Result: %s", self.filename, test.name, test_output.result)
 
    restore_os_exit(test.fn, original_os_exit)
-   restore()
+   self._class.test_context = nil
    restore_stubs(self)
 
 
@@ -2103,7 +2100,7 @@ local tested = require("tested_object")
 
 local logger = logging.get_logger("tested")
 
-local tested_class = { loaded_modules = {}, test_context = {} }
+local tested_class = { loaded_modules = {} }
 
 
 function tested_class.new(options)
@@ -2150,6 +2147,12 @@ function tested_class.new(options)
 
    return self
 end
+
+
+
+
+
+
 
 local function record_result(ok, err, assertion, line_number)
    local counters = tested_class.test_context.counters
@@ -2293,7 +2296,7 @@ end
 
 function tested_class.spy(module, fn)
    validate_double_is_installable(module, fn)
-   return _doubles.Spy.new(module, fn, tested_class)
+   return _doubles.Spy.new(module, fn, tested_class.assert)
 end
 
 function tested_class.spies(module, functions)
@@ -2306,7 +2309,7 @@ end
 
 function tested_class.stub(module, fn)
    validate_double_is_installable(module, fn)
-   return _doubles.Stub.new(module, fn, tested_class)
+   return _doubles.Stub.new(module, fn, tested_class.assert)
 end
 
 function tested_class.stubs(module, functions)
@@ -2319,7 +2322,7 @@ end
 
 function tested_class.fake(module, fn, replacement)
    validate_double_is_installable(module, fn)
-   return _doubles.Fake.new(module, fn, replacement, tested_class)
+   return _doubles.Fake.new(module, fn, replacement, tested_class.assert)
 end
 
 function tested_class.run_tests(tests, options)

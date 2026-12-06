@@ -203,13 +203,13 @@ local record types
       module: string
       fn: string
       kind: Doubles
-      tested: TestedClass
+      assert_fn: AssertFn
       original_method: function
 
       called: {DoubleCall}
       clear: function(self)
       revert: function(self)
-      init: function(self, module: string, fn: string, kind: types.Doubles, tested: TestedClass)
+      init: function(self, module: string, fn: string, kind: types.Doubles, tested: AssertFn)
 
       update_called: function(self, arguments: {any}, returns: {any}, exception?: any)
 
@@ -277,12 +277,14 @@ local record types
       output: TestOutput
    end
 
+   type AssertFn = function<T>(assertion: Assertion<T>): boolean, string
+
    interface TestedClass
       -- context helper
       test_context: TestContext
 
       -- asserts
-      assert: function<T>(assertion: Assertion<T>): boolean, string
+      assert: AssertFn
       assert_nil: function(assertion: BaseAssertion): boolean, string
       assert_truthy: function(assertion: BaseAssertion): boolean, string
       assert_falsy: function(assertion: BaseAssertion): boolean, string

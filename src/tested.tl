@@ -8,7 +8,7 @@ local tested = require("tested_object")
 
 local logger = logging.get_logger("tested")
 
-local tested_class: types.TestedClass = {loaded_modules = {}, test_context = {}}
+local tested_class: types.TestedClass = {loaded_modules = {}}
 
 -- all the tested class methods
 function tested_class.new(options?: types.InitializerOptions): types.Tested
@@ -56,6 +56,12 @@ function tested_class.new(options?: types.InitializerOptions): types.Tested
    return self
 end
 
+-- this used to live in tested_object.tl, and it wrapped the assert and replaced it
+-- but it turns out wrapping the asserts results in the same issue that Lua has
+-- with spies/stubs of _not_ being able to capture local versions of tested.assert
+-- or those passed by value. So, instead we are swapping context tables between
+-- tested.tl and tested_object.tl. This feels better and works, but there are still some
+-- oddities (namely around getting back line numbers)
 local function record_result(ok: boolean, err: string, assertion: types.BaseAssertion, line_number: integer)
    local counters = tested_class.test_context.counters
    counters.total = counters.total + 1
@@ -198,7 +204,7 @@ end
 
 function tested_class.spy(module: string, fn: string): types.Spy
    validate_double_is_installable(module, fn)
-   return _doubles.Spy.new(module, fn, tested_class)
+   return _doubles.Spy.new(module, fn, tested_class.assert)
 end
 
 function tested_class.spies(module: string, functions: {string}): types.Bag
@@ -211,7 +217,7 @@ end
 
 function tested_class.stub(module: string, fn: string): types.Stub
    validate_double_is_installable(module, fn)
-   return _doubles.Stub.new(module, fn, tested_class)
+   return _doubles.Stub.new(module, fn, tested_class.assert)
 end
 
 function tested_class.stubs(module: string, functions: {string}): types.Bag
@@ -224,7 +230,7 @@ end
 
 function tested_class.fake(module: string, fn: string, replacement: function): types.Fake
    validate_double_is_installable(module, fn)
-   return _doubles.Fake.new(module, fn, replacement, tested_class)
+   return _doubles.Fake.new(module, fn, replacement, tested_class.assert)
 end
 
 function tested_class.run_tests(tests: {types.Tested}, options?: types.TestedAPIOptions): types.TestRunnerOutput

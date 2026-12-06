@@ -64,12 +64,12 @@ end
 --
 -- ALL Test doubles inherit these
 --
-function doubles.TestDouble:init(module: string, fn: string, kind: types.Doubles, tested: types.TestedClass)
+function doubles.TestDouble:init(module: string, fn: string, kind: types.Doubles, assert_fn: types.AssertFn)
    self.module = module
    self.fn = fn
    self.kind = kind
    self.called = {}
-   self.tested = tested
+   self.assert_fn = assert_fn
 
    self.original_method = (package.loaded[module] as {string: function})[fn]
 end
@@ -86,7 +86,7 @@ end
 
 function doubles.DoubleCall:assert_called_with(...)
    local packed_args = _pack(...)
-   self.test_double.tested.assert{
+   self.test_double.assert_fn{
       given = ("the test double %s.%s"):format(self.test_double.module, self.test_double.fn),
       should = ("be called with %s"):format(safe_concat(packed_args, ", ")),
       expected = packed_args,
@@ -96,7 +96,7 @@ end
 
 function doubles.DoubleCall:assert_returned(...)
    local packed_return = _pack(...)
-   self.test_double.tested.assert{
+   self.test_double.assert_fn{
       given = ("%s.%s"):format(self.test_double.module, self.test_double.fn),
       should = ("return with %s"):format(safe_concat(packed_return, ", ")),
       expected = packed_return,
@@ -105,7 +105,7 @@ function doubles.DoubleCall:assert_returned(...)
 end
 
 function doubles.DoubleCall:threw_error()
-   self.test_double.tested.assert{
+   self.test_double.assert_fn{
       given = ("the test double %s.%s"):format(self.test_double.module, self.test_double.fn),
       should = "throws an error",
       expected = true,
@@ -128,7 +128,7 @@ function doubles.TestDouble:revert()
 end
 
 function doubles.TestDouble:assert_called()
-   self.tested.assert{
+   self.assert_fn{
       given = ("the test double %s.%s"):format(self.module, self.fn),
       should = "be called at least once",
       expected = true,
@@ -138,7 +138,7 @@ function doubles.TestDouble:assert_called()
 end
 
 function doubles.TestDouble:assert_called_times(times: integer)
-   self.tested.assert{
+   self.assert_fn{
       given = ("the test double %s.%s"):format(self.module, self.fn),
       should = ("be called %d times"):format(times),
       expected = times,
@@ -154,7 +154,7 @@ function doubles.TestDouble:assert_called_with(...)
       local matched_args = deep_compare(test_call.args, packed_args as table)
       if matched_args == true then success = true break end
    end
-   self.tested.assert{
+   self.assert_fn{
       given = ("the test double %s.%s"):format(self.module, self.fn),
       should = ("be called with %s"):format(safe_concat(packed_args, ", ")),
       expected = true,
@@ -170,7 +170,7 @@ function doubles.TestDouble:assert_returned(...)
       local matched_args = deep_compare(test_call.returns, packed_returns as table)
       if matched_args == true then success = true break end
    end
-   self.tested.assert{
+   self.assert_fn{
       given = ("the test double %s.%s"):format(self.module, self.fn),
       should = ("return %s"):format(safe_concat(packed_returns, ", ")),
       expected = true,
@@ -184,7 +184,7 @@ function doubles.TestDouble:threw_error()
    for _, test_call in ipairs(self.called) do
       if test_call.exception then success = true break end
    end
-   self.tested.assert{
+   self.assert_fn{
       given = ("the test double %s.%s"):format(self.module, self.fn),
       should = "throws an error",
       expected = true,
@@ -212,9 +212,9 @@ end
 -- Spy
 --
 local spy_meta: metatable<types.Spy> = {__index = doubles.TestDouble}
-function doubles.Spy.new(module: string, fn: string, tested: types.TestedClass): types.Spy
+function doubles.Spy.new(module: string, fn: string, assert_fn: types.AssertFn): types.Spy
    local self: types.Spy = setmetatable({}, spy_meta)
-   self:init(module, fn, "spy", tested)
+   self:init(module, fn, "spy", assert_fn)
    (package.loaded[module] as {string: function})[fn] = function(...: any): any
       local packed_result = _pack(pcall(self.original_method, ...) as any)
       local err = packed_result[1] == false and packed_result[2] or nil
@@ -256,9 +256,9 @@ end
 
 local stub_meta: metatable<types.Stub> = {__index = doubles.Stub}
 setmetatable(doubles.Stub, {__index=doubles.TestDouble})
-function doubles.Stub.new( module: string, fn: string, tested: types.TestedClass): types.Stub
+function doubles.Stub.new( module: string, fn: string, assert_fn: types.AssertFn): types.Stub
    local self: types.Stub = setmetatable({}, stub_meta)
-   self:init(module, fn, "stub", tested)
+   self:init(module, fn, "stub", assert_fn)
    self.default_returns = _pack(nil)
    self.canned_values = {}
 
@@ -351,9 +351,9 @@ end
 -- Fakes
 --
 local fake_meta: metatable<types.Fake> = {__index = doubles.TestDouble}
-function doubles.Fake.new(module: string, fn: string, replacement: function, tested: types.TestedClass): types.Fake
+function doubles.Fake.new(module: string, fn: string, replacement: function, assert_fn: types.AssertFn): types.Fake
    local self: types.Fake = setmetatable({}, fake_meta)
-   self:init(module, fn, "fake", tested)
+   self:init(module, fn, "fake", assert_fn)
 
    (package.loaded[module] as {string: function})[fn] = function(...: any): any
       local packed_result = _pack(pcall(replacement, ...) as any)

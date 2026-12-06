@@ -165,18 +165,15 @@ local function captured_os_exit(code: integer | boolean | nil)
    error(prefix .. " intercepted — something tried to exit out of the process", 0)
 end
 
-local function wrap_assert(self: types.Tested, test_output: types.TestOutput): types.AssertCounters, function()
+local function setup_context(self: types.Tested, test_output: types.TestOutput): types.AssertCounters
    local counters: types.AssertCounters = {total = 0, failed = 0}
-   local previous = self._class.test_context
    self._class.test_context = {
       filename = self.filename,
       name = test_output.name,
       output = test_output,
       counters = counters,
    }
-
-   local function restore() self._class.test_context = previous end
-   return counters, restore
+   return counters
 end
 
 
@@ -300,7 +297,7 @@ local function run_test(self: types.Tested, test: types.Test, test_output: types
 
    if self.before_each_fn then logger:debug("%s: Running before_each function", self.filename) self.before_each_fn() end
 
-   local assertions, restore = wrap_assert(self, test_output)
+   local assertions = setup_context(self, test_output)
    local original_os_exit = swap_os_exit(test.fn)
 
    local ok, err = xpcall(test.fn, xpcall_handler) as (boolean, string)
@@ -308,7 +305,7 @@ local function run_test(self: types.Tested, test: types.Test, test_output: types
    logger:debug("%s (%s): Current Test Result: %s", self.filename, test.name, test_output.result)
 
    restore_os_exit(test.fn, original_os_exit)
-   restore()
+   self._class.test_context = nil
    restore_stubs(self)
 
    -- only adjust for tests that are run. Otherwise the skips when filtering or tested.skip will trigger
