@@ -202,7 +202,7 @@ local function wrap_assert(self, test_output)
    end
 
    self._class.assert = function(assertion)
-      local line_number = debug.getinfo(2, "l").currentline
+      local line_number = debug.getinfo(3, "l").currentline
       logger:debug("%s (%s): Running assertion on line: %d", self.filename, test_output.name, line_number)
       local ok, err = original_assert(assertion)
       record_result(ok, err, assertion, line_number)

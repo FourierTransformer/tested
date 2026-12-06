@@ -140,7 +140,7 @@ local function validate_double_is_installable(module: string, fn: string)
       end
 
       local ok, err = pcall(require, module)
-      if not ok then error("In '" .. debug.getinfo(3, "S").short_src .. "':' Unable to require module: " ..  module, 0) end
+      if not ok then error("In '" .. debug.getinfo(3, "S").short_src .. "':' Unable to require module: " ..  module .. ". Error: " .. tostring(err), 0) end
    end
    tested_class.loaded_modules[module] = shared.is_c_package(module) and "c" or "lua"
 
@@ -151,7 +151,7 @@ end
 
 function tested_class.spy(module: string, fn: string): types.Spy
    validate_double_is_installable(module, fn)
-   return _doubles.Spy.new(module, fn, tested_class.assert)
+   return _doubles.Spy.new(module, fn, tested_class)
 end
 
 function tested_class.spies(module: string, functions: {string}): types.Bag
@@ -164,7 +164,7 @@ end
 
 function tested_class.stub(module: string, fn: string): types.Stub
    validate_double_is_installable(module, fn)
-   return _doubles.Stub.new(module, fn, tested_class.assert)
+   return _doubles.Stub.new(module, fn, tested_class)
 end
 
 function tested_class.stubs(module: string, functions: {string}): types.Bag
@@ -177,7 +177,7 @@ end
 
 function tested_class.fake(module: string, fn: string, replacement: function): types.Fake
    validate_double_is_installable(module, fn)
-   return _doubles.Fake.new(module, fn, replacement, tested_class.assert)
+   return _doubles.Fake.new(module, fn, replacement, tested_class)
 end
 
 function tested_class.run_tests(tests: {types.Tested}, options?: types.TestedAPIOptions): types.TestRunnerOutput
