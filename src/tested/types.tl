@@ -185,6 +185,11 @@ local record types
       args: {any}
       returns: {any}
       exception: any
+      test_double: TestDouble
+
+      assert_called_with: function(self, ...: any)
+      assert_returned: function(self, ...: any)
+      threw_error: function(self)
    end
 
    enum Doubles
@@ -198,13 +203,27 @@ local record types
       module: string
       fn: string
       kind: Doubles
+      assert_fn: function<T>(assertion: types.Assertion<T>): boolean, string
       original_method: function
+
       called: {DoubleCall}
       clear: function(self)
       revert: function(self)
-      init: function(self, module: string, fn: string, kind: types.Doubles)
+      init: function(self, module: string, fn: string, kind: types.Doubles, assert_fn: function<T>(assertion: types.Assertion<T>): boolean, string)
 
       update_called: function(self, arguments: {any}, returns: {any}, exception?: any)
+
+      -- asserts
+      assert_called: function(self)
+      assert_called_times: function(self, times: integer)
+      assert_called_with: function(self, ...: any)
+      assert_returned: function(self, ...: any)
+      threw_error: function(self)
+
+      -- helpers
+      first: function(self): DoubleCall
+      last: function(self): DoubleCall
+      call: function(self, i: integer): DoubleCall
    end
 
    interface StubArgsResponses
@@ -262,6 +281,7 @@ local record types
       spy: function(module: string, fn: string): Spy
       spies: function(module: string, functions: {string}): Bag
       stub: function(module: string, fn: string): Stub
+      stubs: function(module: string, functions: {string}): Bag
       fake: function(module: string, fn: string, replacement: function): Fake
       fake_module: function(module: string, replacement: table): Bag
 

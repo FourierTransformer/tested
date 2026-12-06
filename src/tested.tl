@@ -151,7 +151,7 @@ end
 
 function tested_class.spy(module: string, fn: string): types.Spy
    validate_double_is_installable(module, fn)
-   return _doubles.Spy.new(module, fn)
+   return _doubles.Spy.new(module, fn, tested_class.assert)
 end
 
 function tested_class.spies(module: string, functions: {string}): types.Bag
@@ -164,12 +164,20 @@ end
 
 function tested_class.stub(module: string, fn: string): types.Stub
    validate_double_is_installable(module, fn)
-   return _doubles.Stub.new(module, fn)
+   return _doubles.Stub.new(module, fn, tested_class.assert)
+end
+
+function tested_class.stubs(module: string, functions: {string}): types.Bag
+   local stubs: {types.Stub} = {}
+   for i, fn in ipairs(functions) do
+      stubs[i] = tested_class.stub(module, fn)
+   end
+   return {kind="bag", bag=stubs}
 end
 
 function tested_class.fake(module: string, fn: string, replacement: function): types.Fake
    validate_double_is_installable(module, fn)
-   return _doubles.Fake.new(module, fn, replacement)
+   return _doubles.Fake.new(module, fn, replacement, tested_class.assert)
 end
 
 function tested_class.run_tests(tests: {types.Tested}, options?: types.TestedAPIOptions): types.TestRunnerOutput

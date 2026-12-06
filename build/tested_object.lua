@@ -239,7 +239,7 @@ local function swap_os_exit(test_fn)
    return original_os_exit
 end
 
-local function clear_test_doubles(self)
+local function clear_test_doubles_and_backup_stubs(self)
    for _module, doubles_bundle in pairs(self.doubles) do
       for _fn, double in pairs(doubles_bundle) do
          double:clear()
@@ -342,11 +342,12 @@ local function add_up_test_results(test_output, test_counts)
 end
 
 local function run_test(self, test, test_output)
+   clear_test_doubles_and_backup_stubs(self)
+
    if self.before_each_fn then logger:debug("%s: Running before_each function", self.filename); self.before_each_fn() end
 
    local assertions, restore = wrap_assert(self, test_output)
    local original_os_exit = swap_os_exit(test.fn)
-   clear_test_doubles(self)
 
    local ok, err = xpcall(test.fn, xpcall_handler)
    set_result(ok, err, assertions.total, assertions.failed, test_output)

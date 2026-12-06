@@ -52,6 +52,10 @@ local record tested
       args: {any}
       returns: {any}
       exceptions: {any}
+
+      assert_called_with: function(self, ...: any)
+      assert_returned: function(self, ...: any)
+      threw_error: function(self)
    end
 
    enum Doubles
@@ -66,9 +70,22 @@ local record tested
       fn: string
       kind: Doubles
       original_method: function
+
       called: {DoubleCall}
       clear: function(self)
       revert: function(self)
+
+      -- asserts
+      assert_called: function(self)
+      assert_called_times: function(self, times: integer)
+      assert_called_with: function(self, ...: any)
+      assert_returned: function(self, ...: any)
+      threw_error: function(self)
+
+      -- helpers
+      first: function(self): DoubleCall
+      last: function(self): DoubleCall
+      call: function(self, i: integer): DoubleCall
    end
 
    interface StubArgsResponses
@@ -219,6 +236,7 @@ local record tested
    spy: function(module: string, fn: string): Spy
    spies: function(module: string, functions: {string}): Bag
    stub: function(module: string, fn: string): Stub
+   stubs: function(module: string, functions: {string}): Bag
    fake: function(module: string, fn: string, replacement: function): Fake
    fake_module: function(module: string, replacement: table): Bag
 
