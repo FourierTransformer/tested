@@ -15,11 +15,12 @@ function tested_class.new(options?: types.InitializerOptions): types.Tested
    tested_class.loaded_modules = {}
 
    local filename: string
+   tested_class.source = debug.getinfo(2, "S").short_src
    if options and options.filename ~= nil then
       assert(type(options.filename) == "string", "The option 'filename' must be a string, it currently appears to be a '" .. type(options.filename) .. "'")
       filename = options.filename
    else
-      filename = debug.getinfo(2, "S").short_src
+      filename = tested_class.source
    end
 
    local doubles: {string: {string: types.TestDouble}} = {}
@@ -54,6 +55,19 @@ function tested_class.new(options?: types.InitializerOptions): types.Tested
    setmetatable(self, {__index = tested})
 
    return self
+end
+
+local function get_line_number(): integer
+   for i = 2, 10 do
+      local info = debug.getinfo(i, "Sl")
+      if info then
+         if info.short_src == tested_class.source then return info.currentline end
+         if info.short_src == "[C]" then return debug.getinfo(i-1, "l").currentline end
+      else
+         break
+      end
+   end
+   return 0
 end
 
 -- this used to live in tested_object.tl, and it wrapped the assert and replaced it
@@ -123,7 +137,7 @@ end
 
 
 function tested_class.assert<T>(assertion: types.Assertion<T>): boolean, string
-   local line_number = debug.getinfo(2, "l").currentline
+   local line_number = get_line_number()
    logger:debug("%s (%s): Running assertion on line: %d", tested_class.test_context.filename, tested_class.test_context.name, line_number)
    local ok, err = tested_assert(assertion)
    record_result(ok, err, assertion, line_number)
@@ -141,7 +155,7 @@ local function assert_nil(assertion: types.BaseAssertion): boolean, string
 end
 
 function tested_class.assert_nil(assertion: types.BaseAssertion): boolean, string
-   local line_number = debug.getinfo(2, "l").currentline
+   local line_number = get_line_number()
    logger:debug("%s (%s): Running assertion on line: %d", tested_class.test_context.filename, tested_class.test_context.name, line_number)
    local ok, err = assert_nil(assertion)
    record_result(ok, err, assertion, line_number)

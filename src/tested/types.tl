@@ -282,6 +282,7 @@ local record types
    interface TestedClass
       -- context helper
       test_context: TestContext
+      source: string
 
       -- asserts
       assert: AssertFn
