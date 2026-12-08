@@ -10,7 +10,7 @@ local _pack = table.pack or function(...)
 end
 local _unpack = unpack or table.unpack
 
-local doubles = { DoubleCall = {}, TestDouble = {}, Spy = {}, StubPartial = {}, Stub = {}, Fake = {} }
+local doubles = { DoubleCall = {}, TestDouble = {}, Spy = {}, StubPartial = {}, Stub = {} }
 
 
 
@@ -57,7 +57,7 @@ end
 
 local function safe_concat(t, seperator)
    local out = {}
-   for i, value in ipairs(t) do out[i] = tostring(value) end
+   for i = 1, t.n do out[i] = tostring(t[i]) end
    return table.concat(out, seperator)
 end
 
@@ -104,7 +104,7 @@ function doubles.DoubleCall:assert_returned(...)
    })
 end
 
-function doubles.DoubleCall:threw_error()
+function doubles.DoubleCall:assert_threw_error()
    self.test_double.assert_fn({
       given = ("the test double %s.%s"):format(self.test_double.module, self.test_double.fn),
       should = "throws an error",
@@ -179,14 +179,14 @@ function doubles.TestDouble:assert_returned(...)
    })
 end
 
-function doubles.TestDouble:threw_error()
+function doubles.TestDouble:assert_threw_error()
    local success = false
    for _, test_call in ipairs(self.called) do
       if test_call.exception then success = true; break end
    end
    self.assert_fn({
       given = ("the test double %s.%s"):format(self.module, self.fn),
-      should = "throws an error",
+      should = "throw an error",
       expected = true,
       actual = success,
       debug_var = { ["times called"] = #self.called, called = self.called },
@@ -218,9 +218,10 @@ function doubles.Spy.new(module, fn, assert_fn)
    (package.loaded[module])[fn] = function(...)
       local packed_result = _pack(pcall(self.original_method, ...))
       local err = packed_result[1] == false and packed_result[2] or nil
-      self:update_called(_pack(...), packed_result, err)
+      local return_result = _pack(_unpack(packed_result, 2, packed_result.n))
+      self:update_called(_pack(...), return_result, err)
       if err then error(err) end
-      return _unpack(packed_result, 2, packed_result.n)
+      return _unpack(return_result)
    end
    return self
 end
@@ -350,21 +351,22 @@ end
 
 
 
-local fake_meta = { __index = doubles.TestDouble }
-function doubles.Fake.new(module, fn, replacement, assert_fn)
-   local self = setmetatable({}, fake_meta)
-   self:init(module, fn, "fake", assert_fn);
 
-   (package.loaded[module])[fn] = function(...)
-      local packed_result = _pack(pcall(replacement, ...))
-      local err = packed_result[1] == false and packed_result[2] or nil
-      self:update_called(_pack(...), packed_result, err)
-      if err then error(err) end
-      return _unpack(packed_result, 2, packed_result.n)
-   end
 
-   return self
-end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

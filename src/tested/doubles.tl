@@ -16,7 +16,7 @@ local record doubles
    record Spy is types.Spy end
    record StubPartial is types.StubPartial end
    record Stub is types.Stub end
-   record Fake is types.Fake end
+   -- record Fake is types.Fake end
 end
 
 -- MIT licensed from https://gist.github.com/sapphyrus/fd9aeb871e3ce966cc4b0b969f62f539
@@ -55,9 +55,9 @@ local function deep_compare(tbl1: table, tbl2: table): boolean
    return false
 end
 
-local function safe_concat(t: {any}, seperator: string): string
+local function safe_concat<T>(t: table.PackTable<T>, seperator: string): string
    local out: {string} = {}
-   for i, value in ipairs(t) do out[i] = tostring(value) end
+   for i = 1, t.n do out[i] = tostring(t[i]) end
    return table.concat(out, seperator)
 end
 
@@ -104,7 +104,7 @@ function doubles.DoubleCall:assert_returned(...)
    }
 end
 
-function doubles.DoubleCall:threw_error()
+function doubles.DoubleCall:assert_threw_error()
    self.test_double.assert_fn{
       given = ("the test double %s.%s"):format(self.test_double.module, self.test_double.fn),
       should = "throws an error",
@@ -179,14 +179,14 @@ function doubles.TestDouble:assert_returned(...)
    }
 end
 
-function doubles.TestDouble:threw_error()
+function doubles.TestDouble:assert_threw_error()
    local success: boolean = false
    for _, test_call in ipairs(self.called) do
       if test_call.exception then success = true break end
    end
    self.assert_fn{
       given = ("the test double %s.%s"):format(self.module, self.fn),
-      should = "throws an error",
+      should = "throw an error",
       expected = true,
       actual = success,
       debug_var = {["times called"] = #self.called, called = self.called}
@@ -216,11 +216,12 @@ function doubles.Spy.new(module: string, fn: string, assert_fn: types.AssertFn):
    local self: types.Spy = setmetatable({}, spy_meta)
    self:init(module, fn, "spy", assert_fn)
    (package.loaded[module] as {string: function})[fn] = function(...: any): any
-      local packed_result = _pack(pcall(self.original_method, ...) as any)
+      local packed_result: table = _pack(pcall(self.original_method, ...) as any) as table
       local err = packed_result[1] == false and packed_result[2] or nil
-      self:update_called(_pack(...), packed_result, err)
+      local return_result = _pack(_unpack(packed_result, 2, packed_result.n as integer))
+      self:update_called(_pack(...), return_result, err)
       if err then error(err) end
-      return _unpack(packed_result, 2, packed_result.n as integer)
+      return _unpack(return_result)
    end
    return self
 end
@@ -349,22 +350,23 @@ end
 
 --
 -- Fakes
+-- these honestly still just need to bake a little...
 --
-local fake_meta: metatable<types.Fake> = {__index = doubles.TestDouble}
-function doubles.Fake.new(module: string, fn: string, replacement: function, assert_fn: types.AssertFn): types.Fake
-   local self: types.Fake = setmetatable({}, fake_meta)
-   self:init(module, fn, "fake", assert_fn)
+-- local fake_meta: metatable<types.Fake> = {__index = doubles.TestDouble}
+-- function doubles.Fake.new(module: string, fn: string, replacement: function, assert_fn: types.AssertFn): types.Fake
+--    local self: types.Fake = setmetatable({}, fake_meta)
+--    self:init(module, fn, "fake", assert_fn)
 
-   (package.loaded[module] as {string: function})[fn] = function(...: any): any
-      local packed_result = _pack(pcall(replacement, ...) as any)
-      local err = packed_result[1] == false and packed_result[2] or nil
-      self:update_called(_pack(...), packed_result, err)
-      if err then error(err) end
-      return _unpack(packed_result, 2, packed_result.n as integer)
-   end
+--    (package.loaded[module] as {string: function})[fn] = function(...: any): any
+--       local packed_result = _pack(pcall(replacement, ...) as any)
+--       local err = packed_result[1] == false and packed_result[2] or nil
+--       self:update_called(_pack(...), packed_result, err)
+--       if err then error(err) end
+--       return _unpack(packed_result, 2, packed_result.n as integer)
+--    end
 
-   return self
-end
+--    return self
+-- end
 
 -- function doubles.Fake.module(module: string, replacement: table): types.Bag
 --    package.loaded[module] = replacement

@@ -118,9 +118,17 @@ function tested:after_each(fn: function())
    self.after_each_fn = fn
 end
 
+local function get_keys(t: table): {string}
+   local out: {string} = {}
+   for k, _ in pairs(t) do
+      table.insert(out, tostring(k))
+   end
+   return out
+end
+
 function tested:double(module:string, fn: string): types.TestDouble
-   assert(self.doubles[module] ~= nil, "")
-   assert(self.doubles[module][fn] ~= nil, "")
+   assert(self.doubles[module] ~= nil, "The module '" .. tostring(module) .. "' is not a registered double. The registered modules are: " .. table.concat(get_keys(self.doubles), ", "))
+   assert(self.doubles[module][fn] ~= nil, "The function '" .. tostring(fn) .. "' is not a registered double in the module '" .. module .. "'. The registered functions are: " .. table.concat(get_keys(self.doubles[module]), ", "))
    return self.doubles[module][fn]
 end
 

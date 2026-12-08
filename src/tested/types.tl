@@ -218,7 +218,7 @@ local record types
       assert_called_times: function(self, times: integer)
       assert_called_with: function(self, ...: any)
       assert_returned: function(self, ...: any)
-      threw_error: function(self)
+      assert_threw_error: function(self)
 
       -- helpers
       first: function(self): DoubleCall
@@ -257,7 +257,7 @@ local record types
       reset: function(self): Stub
       clone: function(self): Stub
    end
-   interface Fake is TestDouble where self.kind == "fake" end
+   -- interface Fake is TestDouble where self.kind == "fake" end
    interface Bag is TestDouble where self.kind == "bag" bag: {TestDouble} end
 
    interface InitializerOptions
@@ -300,8 +300,8 @@ local record types
       spies: function(module: string, functions: {string}): Bag
       stub: function(module: string, fn: string): Stub
       stubs: function(module: string, functions: {string}): Bag
-      fake: function(module: string, fn: string, replacement: function): Fake
-      fake_module: function(module: string, replacement: table): Bag
+      --fake: function(module: string, fn: string, replacement: function): Fake
+      --fake_module: function(module: string, replacement: table): Bag
 
       -- API for running tests
       run_tests: function(tests: {Tested}, options?: TestedAPIOptions): TestRunnerOutput

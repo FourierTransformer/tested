@@ -199,7 +199,7 @@ local _pack = table.pack or function(...)
 end
 local _unpack = unpack or table.unpack
 
-local doubles = { DoubleCall = {}, TestDouble = {}, Spy = {}, StubPartial = {}, Stub = {}, Fake = {} }
+local doubles = { DoubleCall = {}, TestDouble = {}, Spy = {}, StubPartial = {}, Stub = {} }
 
 
 
@@ -246,7 +246,7 @@ end
 
 local function safe_concat(t, seperator)
    local out = {}
-   for i, value in ipairs(t) do out[i] = tostring(value) end
+   for i = 1, t.n do out[i] = tostring(t[i]) end
    return table.concat(out, seperator)
 end
 
@@ -293,7 +293,7 @@ function doubles.DoubleCall:assert_returned(...)
    })
 end
 
-function doubles.DoubleCall:threw_error()
+function doubles.DoubleCall:assert_threw_error()
    self.test_double.assert_fn({
       given = ("the test double %s.%s"):format(self.test_double.module, self.test_double.fn),
       should = "throws an error",
@@ -368,14 +368,14 @@ function doubles.TestDouble:assert_returned(...)
    })
 end
 
-function doubles.TestDouble:threw_error()
+function doubles.TestDouble:assert_threw_error()
    local success = false
    for _, test_call in ipairs(self.called) do
       if test_call.exception then success = true; break end
    end
    self.assert_fn({
       given = ("the test double %s.%s"):format(self.module, self.fn),
-      should = "throws an error",
+      should = "throw an error",
       expected = true,
       actual = success,
       debug_var = { ["times called"] = #self.called, called = self.called },
@@ -407,9 +407,10 @@ function doubles.Spy.new(module, fn, assert_fn)
    (package.loaded[module])[fn] = function(...)
       local packed_result = _pack(pcall(self.original_method, ...))
       local err = packed_result[1] == false and packed_result[2] or nil
-      self:update_called(_pack(...), packed_result, err)
+      local return_result = _pack(_unpack(packed_result, 2, packed_result.n))
+      self:update_called(_pack(...), return_result, err)
       if err then error(err) end
-      return _unpack(packed_result, 2, packed_result.n)
+      return _unpack(return_result)
    end
    return self
 end
@@ -539,21 +540,22 @@ end
 
 
 
-local fake_meta = { __index = doubles.TestDouble }
-function doubles.Fake.new(module, fn, replacement, assert_fn)
-   local self = setmetatable({}, fake_meta)
-   self:init(module, fn, "fake", assert_fn);
 
-   (package.loaded[module])[fn] = function(...)
-      local packed_result = _pack(pcall(replacement, ...))
-      local err = packed_result[1] == false and packed_result[2] or nil
-      self:update_called(_pack(...), packed_result, err)
-      if err then error(err) end
-      return _unpack(packed_result, 2, packed_result.n)
-   end
 
-   return self
-end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -1799,9 +1801,17 @@ function tested:after_each(fn)
    self.after_each_fn = fn
 end
 
+local function get_keys(t)
+   local out = {}
+   for k, _ in pairs(t) do
+      table.insert(out, tostring(k))
+   end
+   return out
+end
+
 function tested:double(module, fn)
-   assert(self.doubles[module] ~= nil, "")
-   assert(self.doubles[module][fn] ~= nil, "")
+   assert(self.doubles[module] ~= nil, "The module '" .. tostring(module) .. "' is not a registered double. The registered modules are: " .. table.concat(get_keys(self.doubles), ", "))
+   assert(self.doubles[module][fn] ~= nil, "The function '" .. tostring(fn) .. "' is not a registered double in the module '" .. module .. "'. The registered functions are: " .. table.concat(get_keys(self.doubles[module]), ", "))
    return self.doubles[module][fn]
 end
 
@@ -2149,6 +2159,8 @@ function tested_class.new(options)
    return self
 end
 
+
+
 local function get_line_number()
    for i = 2, 10 do
       local info = debug.getinfo(i, "Sl")
@@ -2159,7 +2171,7 @@ local function get_line_number()
          break
       end
    end
-   return 0
+   return -1
 end
 
 
@@ -2293,9 +2305,12 @@ end
 
 local function validate_double_is_installable(module, fn)
 
+   if tested_class.test_context ~= nil then
+      error("It appears as if the test double '" .. tostring(module) .. "." .. tostring(fn) .. "'' has been initialized during a test. Test doubles can only be initialized within 'tested.new'.")
+   end
    if tested_class.loaded_modules[module] == nil then
       if shared.is_c_package(module) == false then
-         assert(package.loaded[module] == nil, "tested.spy should be called with the module to spy on before it has been loaded")
+         assert(package.loaded[module] == nil, "test doubles should be initialized within 'tested.new' and initialization should occur before the module has been required")
       end
 
       local ok, err = pcall(require, module)
@@ -2304,7 +2319,7 @@ local function validate_double_is_installable(module, fn)
    tested_class.loaded_modules[module] = shared.is_c_package(module) and "c" or "lua"
 
    assert(type(package.loaded[module]) == "table", "The module '" .. module .. "' must be a table, but appears to be a '" .. type(package.loaded[module]) .. "'")
-   assert(type((package.loaded[module])[fn]) == "function", "Test doubles can only be installed on functions, " .. module .. "." .. fn .. " appears to be: " .. type((package.loaded[module])[fn]))
+   assert(type((package.loaded[module])[fn]) == "function", "Test doubles can only be installed on functions, " .. tostring(module) .. "." .. tostring(fn) .. " appears to be: " .. type((package.loaded[module])[fn]))
 end
 
 
@@ -2334,10 +2349,10 @@ function tested_class.stubs(module, functions)
    return { kind = "bag", bag = stubs }
 end
 
-function tested_class.fake(module, fn, replacement)
-   validate_double_is_installable(module, fn)
-   return _doubles.Fake.new(module, fn, replacement, tested_class.assert)
-end
+
+
+
+
 
 function tested_class.run_tests(tests, options)
    local test_options = shared.convert_to_test_options(options)

@@ -57,6 +57,8 @@ function tested_class.new(options?: types.InitializerOptions): types.Tested
    return self
 end
 
+-- because things occaisionally get wrapped (assert_truthy and all the doubles assertions),
+-- we need to be able to get the original line numbers
 local function get_line_number(): integer
    for i = 2, 10 do
       local info = debug.getinfo(i, "Sl")
@@ -67,7 +69,7 @@ local function get_line_number(): integer
          break
       end
    end
-   return 0
+   return -1
 end
 
 -- this used to live in tested_object.tl, and it wrapped the assert and replaced it
@@ -201,9 +203,12 @@ end
 
 local function validate_double_is_installable(module: string, fn: string)
    -- if package is not loaded via tested, see if it has already been loaded and error accordingly
+   if tested_class.test_context ~= nil then
+      error("It appears as if the test double '" .. tostring(module) .. "." .. tostring(fn) .. "'' has been initialized during a test. Test doubles can only be initialized within 'tested.new'.")
+   end
    if tested_class.loaded_modules[module] == nil then
       if shared.is_c_package(module) == false then
-         assert(package.loaded[module] == nil, "tested.spy should be called with the module to spy on before it has been loaded")
+         assert(package.loaded[module] == nil, "test doubles should be initialized within 'tested.new' and initialization should occur before the module has been required")
       end
 
       local ok, err = pcall(require, module)
@@ -212,7 +217,7 @@ local function validate_double_is_installable(module: string, fn: string)
    tested_class.loaded_modules[module] = shared.is_c_package(module) and "c" or "lua"
 
    assert(type(package.loaded[module]) == "table", "The module '" .. module .. "' must be a table, but appears to be a '" .. type(package.loaded[module]) .. "'")
-   assert(type((package.loaded[module] as {string:any})[fn]) == "function", "Test doubles can only be installed on functions, " .. module .. "." .. fn .. " appears to be: " .. type((package.loaded[module] as {string:any})[fn]))
+   assert(type((package.loaded[module] as {string:any})[fn]) == "function", "Test doubles can only be installed on functions, " .. tostring(module) .. "." .. tostring(fn) .. " appears to be: " .. type((package.loaded[module] as {string:any})[fn]))
 end
 
 
@@ -242,10 +247,10 @@ function tested_class.stubs(module: string, functions: {string}): types.Bag
    return {kind="bag", bag=stubs}
 end
 
-function tested_class.fake(module: string, fn: string, replacement: function): types.Fake
-   validate_double_is_installable(module, fn)
-   return _doubles.Fake.new(module, fn, replacement, tested_class.assert)
-end
+-- function tested_class.fake(module: string, fn: string, replacement: function): types.Fake
+--    validate_double_is_installable(module, fn)
+--    return _doubles.Fake.new(module, fn, replacement, tested_class.assert)
+-- end
 
 function tested_class.run_tests(tests: {types.Tested}, options?: types.TestedAPIOptions): types.TestRunnerOutput
    local test_options = shared.convert_to_test_options(options)
