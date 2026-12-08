@@ -399,6 +399,7 @@ function tested:_run(options?: types.TestOptions): types.TestedOutput
    if self.after_fn then logger:debug("%s: Running after function", self.filename) self.after_fn() end
    revert_test_doubles(self)
    self.doubles = nil
+   self._class.loaded_modules = {}
 
    if test_results.counts.failed == 0 and test_results.counts.invalid == 0 then
       test_results.fully_tested = true
