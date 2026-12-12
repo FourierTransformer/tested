@@ -43,6 +43,76 @@ local record tested
       expected: any
    end
 
+   enum ModuleType
+      "c"
+      "lua"
+   end
+
+   interface DoubleCall
+      args: {any}
+      returns: {any}
+      exceptions: {any}
+
+      assert_called_with: function(self, ...: any)
+      assert_returned: function(self, ...: any)
+      threw_error: function(self)
+   end
+
+   enum Doubles
+      "spy"
+      "stub"
+      "fake"
+      "bag"
+   end
+
+   interface TestDouble
+      module: string
+      fn: string
+      kind: Doubles
+      original_method: function
+
+      called: {DoubleCall}
+      clear: function(self)
+      _install: function(self)
+      _uninstall: function(self)
+
+      -- asserts
+      assert_called: function(self)
+      assert_called_times: function(self, times: integer)
+      assert_called_with: function(self, ...: any)
+      assert_returned: function(self, ...: any)
+      assert_threw_error: function(self)
+
+      -- helpers
+      first: function(self): DoubleCall
+      last: function(self): DoubleCall
+      call: function(self, i: integer): DoubleCall
+   end
+
+   interface StubArgsResponses
+      arguments: {any}
+      returns: {any}
+      exception: any
+   end
+
+   interface StubPartial
+      stub: Stub
+      called_with: table
+      returns: function(self, any): Stub
+      throws_exception: function(self, exception: string): Stub
+   end
+
+   interface Spy is TestDouble where self.kind == "spy" end
+   interface Stub is TestDouble where self.kind == "stub"
+      default_returns: {any}
+      canned_values: {StubArgsResponses}
+      default: function(self, ...:any): Stub
+      called_with: function(self, ...:any): StubPartial
+      reset: function(self): Stub
+   end
+   -- interface Fake is TestDouble where self.kind == "fake" end
+   interface Bag is TestDouble where self.kind == "bag" bag: {TestDouble} end
+
    enum DisplayFormat
       "plain"
       "terminal"
@@ -76,6 +146,13 @@ local record tested
       after: function(self: Tested, fn: function())
       before_each: function(self: Tested, fn: function())
       after_each: function(self: Tested, fn: function())
+
+      -- doubles
+      doubles: {string: {string: TestDouble}}
+
+      -- doubles helpers
+      double: function(self, module: string, fn: string): TestDouble
+      stub: function(self, module: string, fn: string): Stub
 
       -- test running
       run: function(self: Tested, options?: TestedAPIOptions): TestedOutput
@@ -142,6 +219,11 @@ local record tested
       tested_version: string
    end
 
+   interface InitializerOptions
+      filename: string
+      doubles: {TestDouble}
+   end
+
    assert: function<T>(assertion: Assertion<T>): boolean, string
    assert_nil: function(assertion: BaseAssertion): boolean, string
    assert_truthy: function(assertion: BaseAssertion): boolean, string
@@ -149,7 +231,15 @@ local record tested
    assert_throws_exception: function(assertion: ExceptionAssertion): boolean, string
 
    -- initializer
-   new: function(filename?: string): Tested
+   new: function(options?: InitializerOptions): Tested
+
+   -- Test Doubles
+   spy: function(module: string, fn: string): Spy
+   spies: function(module: string, functions: {string}): Bag
+   stub: function(module: string, fn: string): Stub
+   stubs: function(module: string, functions: {string}): Bag
+   -- fake: function(module: string, fn: string, replacement: function): Fake
+   -- fake_module: function(module: string, replacement: table): Bag
 
    run_tests: function(tests: {Tested}, options?: TestedAPIOptions): TestRunnerOutput
    combine_results: function(tests_output: {TestedOutput}): TestRunnerOutput

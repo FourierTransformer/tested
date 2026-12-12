@@ -1,6 +1,8 @@
 local lfs = require("lfs")
 local tested = require("tested_core")
 local tl = require("tl")
+-- local logging = require("tested.libs.logging")
+-- logging.set_level("DEBUG")
 
 -- since a lot of the tests are written in teal
 tl.loader()
@@ -33,6 +35,8 @@ for _, filename in ipairs(files) do
    local no_extension = filename:gsub(".lua$", "")
    no_extension = no_extension:gsub(".tl$", "")
    local lua_module = no_extension:gsub("/", ".")
+
+   -- print(filename)
 
    local test = require(lua_module)
    table.insert(tests, test)

@@ -1,12 +1,12 @@
 rockspec_format = "3.0"
 
 package = "tested"
-version = "0.6.0-1"
+version = "0.7.0-1"
 
 source = {
    url = "git+https://github.com/FourierTransformer/tested.git",
    branch = "main",
-   tag = "0.6.0"
+   tag = "0.7.0"
 }
 
 description = {
@@ -37,8 +37,10 @@ build = {
    type = "builtin",
    modules = {
       tested = "build/tested.lua",
+      tested_object = "build/tested_object.lua",
 
       ["tested.assert_table"] = "build/tested/assert_table.lua",
+      ["tested.doubles"] = "build/tested/doubles.lua",
       ["tested.cli"] = "build/tested/cli.lua",
       ["tested.file_loader"] = "build/tested/file_loader.lua",
       ["tested.main"] = "build/tested/main.lua",
