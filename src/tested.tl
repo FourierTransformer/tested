@@ -8,12 +8,10 @@ local tested = require("tested_object")
 
 local logger = logging.get_logger("tested")
 
-local tested_class: types.TestedClass = {loaded_modules = {}}
+local tested_class: types.TestedClass = {}
 
 -- all the tested class methods
 function tested_class.new(options?: types.InitializerOptions): types.Tested
-   tested_class.loaded_modules = {}
-
    local filename: string
    tested_class.source = debug.getinfo(2, "S").short_src
    if options and options.filename ~= nil then
@@ -203,18 +201,18 @@ end
 
 local function validate_double_is_installable(module: string, fn: string)
    -- if package is not loaded via tested, see if it has already been loaded and error accordingly
-   if tested_class.test_context ~= nil then
-      error("It appears as if the test double '" .. tostring(module) .. "." .. tostring(fn) .. "'' has been initialized during a test. Test doubles can only be initialized within 'tested.new'.")
-   end
-   if tested_class.loaded_modules[module] == nil then
-      if shared.is_c_package(module) == false then
-         assert(package.loaded[module] == nil, "test doubles should be initialized within 'tested.new' and initialization should occur before the module has been required")
-      end
+   -- if tested_class.test_context ~= nil then
+   --    error("It appears as if the test double '" .. tostring(module) .. "." .. tostring(fn) .. "'' has been initialized during a test. Test doubles can only be initialized within 'tested.new'.")
+   -- end
+   -- if tested_class.loaded_modules[module] == nil then
+   --    if shared.is_c_package(module) == false then
+   --       assert(package.loaded[module] == nil, "test doubles should be initialized within 'tested.new' and initialization should occur before the module has been required")
+   --    end
 
       local ok, err = pcall(require, module)
       if not ok then error("In '" .. debug.getinfo(3, "S").short_src .. "':' Unable to require module: " ..  module .. ". Error: " .. tostring(err), 0) end
-   end
-   tested_class.loaded_modules[module] = shared.is_c_package(module) and "c" or "lua"
+   -- end
+   -- tested_class.loaded_modules[module] = shared.is_c_package(module) and "c" or "lua"
 
    assert(type(package.loaded[module]) == "table", "The module '" .. module .. "' must be a table, but appears to be a '" .. type(package.loaded[module]) .. "'")
    assert(type((package.loaded[module] as {string:any})[fn]) == "function", "Test doubles can only be installed on functions, " .. tostring(module) .. "." .. tostring(fn) .. " appears to be: " .. type((package.loaded[module] as {string:any})[fn]))

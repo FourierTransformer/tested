@@ -208,7 +208,8 @@ local record types
 
       called: {DoubleCall}
       clear: function(self)
-      revert: function(self)
+      _install: function(self)
+      _uninstall: function(self)
       init: function(self, module: string, fn: string, kind: types.Doubles, tested: AssertFn)
 
       update_called: function(self, arguments: {any}, returns: {any}, exception?: any)
@@ -295,7 +296,7 @@ local record types
       new: function(options?: InitializerOptions): Tested
 
       -- Test Doubles
-      loaded_modules: {string: ModuleType}
+      -- loaded_modules: {string: ModuleType}
       spy: function(module: string, fn: string): Spy
       spies: function(module: string, functions: {string}): Bag
       stub: function(module: string, fn: string): Stub

@@ -73,7 +73,8 @@ local record tested
 
       called: {DoubleCall}
       clear: function(self)
-      revert: function(self)
+      _install: function(self)
+      _uninstall: function(self)
 
       -- asserts
       assert_called: function(self)

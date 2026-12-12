@@ -312,7 +312,7 @@ function doubles.TestDouble:clear()
    self.called = {}
 end
 
-function doubles.TestDouble:revert()
+function doubles.TestDouble:_uninstall()
    (package.loaded[self.module])[self.fn] = self.original_method
 end
 
@@ -400,11 +400,16 @@ end
 
 
 
-local spy_meta = { __index = doubles.TestDouble }
+local spy_meta = { __index = doubles.Spy }
+setmetatable(doubles.Spy, { __index = doubles.TestDouble })
 function doubles.Spy.new(module, fn, assert_fn)
    local self = setmetatable({}, spy_meta)
-   self:init(module, fn, "spy", assert_fn);
-   (package.loaded[module])[fn] = function(...)
+   self:init(module, fn, "spy", assert_fn)
+   return self
+end
+
+function doubles.Spy:_install()
+   (package.loaded[self.module])[self.fn] = function(...)
       local packed_result = _pack(pcall(self.original_method, ...))
       local err = packed_result[1] == false and packed_result[2] or nil
       local return_result = _pack(_unpack(packed_result, 2, packed_result.n))
@@ -412,7 +417,6 @@ function doubles.Spy.new(module, fn, assert_fn)
       if err then error(err) end
       return _unpack(return_result)
    end
-   return self
 end
 
 
@@ -454,9 +458,13 @@ function doubles.Stub.new(module, fn, assert_fn)
 
 
    self._default_returns_pre = _pack(nil)
-   self._canned_values_pre = {};
+   self._canned_values_pre = {}
 
-   (package.loaded[module])[fn] = function(...)
+   return self
+end
+
+function doubles.Stub:_install()
+   (package.loaded[self.module])[self.fn] = function(...)
       local returns = self.default_returns
       local arguments = _pack(...)
 
@@ -474,8 +482,6 @@ function doubles.Stub.new(module, fn, assert_fn)
       if exception then error(exception, 0) end
       return _unpack(returns)
    end
-
-   return self
 end
 
 
@@ -1881,6 +1887,14 @@ local function swap_os_exit(test_fn)
    return original_os_exit
 end
 
+local function install_test_doubles(self)
+   for _module, doubles_bundle in pairs(self.doubles) do
+      for _function, double in pairs(doubles_bundle) do
+         double:_install()
+      end
+   end
+end
+
 local function clear_test_doubles_and_backup_stubs(self)
    for _module, doubles_bundle in pairs(self.doubles) do
       for _fn, double in pairs(doubles_bundle) do
@@ -1906,7 +1920,7 @@ local function revert_test_doubles(self)
    for _module, doubles_bundle in pairs(self.doubles) do
       for _function, double in pairs(doubles_bundle) do
          double:clear()
-         double:revert()
+         double:_uninstall()
       end
    end
 end
@@ -2021,6 +2035,7 @@ function tested:_run(options)
       total_time = 0,
    }
 
+   install_test_doubles(self)
    if self.before_fn then logger:debug("%s: Running before function", self.filename); self.before_fn() end
 
    for i, test in ipairs(self.tests) do
@@ -2082,7 +2097,6 @@ function tested:_run(options)
    if self.after_fn then logger:debug("%s: Running after function", self.filename); self.after_fn() end
    revert_test_doubles(self)
    self.doubles = nil
-   self._class.loaded_modules = {}
 
    if test_results.counts.failed == 0 and test_results.counts.invalid == 0 then
       test_results.fully_tested = true
@@ -2111,12 +2125,10 @@ local tested = require("tested_object")
 
 local logger = logging.get_logger("tested")
 
-local tested_class = { loaded_modules = {} }
+local tested_class = {}
 
 
 function tested_class.new(options)
-   tested_class.loaded_modules = {}
-
    local filename
    tested_class.source = debug.getinfo(2, "S").short_src
    if options and options.filename ~= nil then
@@ -2306,18 +2318,18 @@ end
 
 local function validate_double_is_installable(module, fn)
 
-   if tested_class.test_context ~= nil then
-      error("It appears as if the test double '" .. tostring(module) .. "." .. tostring(fn) .. "'' has been initialized during a test. Test doubles can only be initialized within 'tested.new'.")
-   end
-   if tested_class.loaded_modules[module] == nil then
-      if shared.is_c_package(module) == false then
-         assert(package.loaded[module] == nil, "test doubles should be initialized within 'tested.new' and initialization should occur before the module has been required")
-      end
 
-      local ok, err = pcall(require, module)
-      if not ok then error("In '" .. debug.getinfo(3, "S").short_src .. "':' Unable to require module: " .. module .. ". Error: " .. tostring(err), 0) end
-   end
-   tested_class.loaded_modules[module] = shared.is_c_package(module) and "c" or "lua"
+
+
+
+
+
+
+
+   local ok, err = pcall(require, module)
+   if not ok then error("In '" .. debug.getinfo(3, "S").short_src .. "':' Unable to require module: " .. module .. ". Error: " .. tostring(err), 0) end
+
+
 
    assert(type(package.loaded[module]) == "table", "The module '" .. module .. "' must be a table, but appears to be a '" .. type(package.loaded[module]) .. "'")
    assert(type((package.loaded[module])[fn]) == "function", "Test doubles can only be installed on functions, " .. tostring(module) .. "." .. tostring(fn) .. " appears to be: " .. type((package.loaded[module])[fn]))

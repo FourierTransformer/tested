@@ -104,7 +104,7 @@ end)
 t:test("revert restores the original function", function()
   local d = t.doubles["tests.doubles.fixture"]["echo"]
   local original = d.original_method
-  d:revert()
+  d:_uninstall()
   tested.assert{
     given = "a reverted spy",
     should = "put the original function back on the module",

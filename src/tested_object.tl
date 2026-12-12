@@ -198,6 +198,14 @@ local function swap_os_exit(test_fn: function): function(code: integer | boolean
    return original_os_exit
 end
 
+local function install_test_doubles(self: types.Tested)
+   for _module, doubles_bundle in pairs(self.doubles) do
+      for _function, double in pairs(doubles_bundle) do
+         double:_install()
+      end
+   end
+end
+
 local function clear_test_doubles_and_backup_stubs(self: types.Tested)
    for _module, doubles_bundle in pairs(self.doubles) do
       for _fn, double in pairs(doubles_bundle) do
@@ -223,7 +231,7 @@ local function revert_test_doubles(self: types.Tested)
    for _module, doubles_bundle in pairs(self.doubles) do
       for _function, double in pairs(doubles_bundle) do
          double:clear()
-         double:revert()
+         double:_uninstall()
       end
    end
 end
@@ -338,6 +346,7 @@ function tested:_run(options?: types.TestOptions): types.TestedOutput
       total_time = 0,
    }
 
+   install_test_doubles(self)
    if self.before_fn then logger:debug("%s: Running before function", self.filename) self.before_fn() end
 
    for i, test in ipairs(self.tests) do
@@ -399,7 +408,6 @@ function tested:_run(options?: types.TestOptions): types.TestedOutput
    if self.after_fn then logger:debug("%s: Running after function", self.filename) self.after_fn() end
    revert_test_doubles(self)
    self.doubles = nil
-   self._class.loaded_modules = {}
 
    if test_results.counts.failed == 0 and test_results.counts.invalid == 0 then
       test_results.fully_tested = true

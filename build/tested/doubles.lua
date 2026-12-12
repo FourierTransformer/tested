@@ -123,7 +123,7 @@ function doubles.TestDouble:clear()
    self.called = {}
 end
 
-function doubles.TestDouble:revert()
+function doubles.TestDouble:_uninstall()
    (package.loaded[self.module])[self.fn] = self.original_method
 end
 
@@ -211,11 +211,16 @@ end
 
 
 
-local spy_meta = { __index = doubles.TestDouble }
+local spy_meta = { __index = doubles.Spy }
+setmetatable(doubles.Spy, { __index = doubles.TestDouble })
 function doubles.Spy.new(module, fn, assert_fn)
    local self = setmetatable({}, spy_meta)
-   self:init(module, fn, "spy", assert_fn);
-   (package.loaded[module])[fn] = function(...)
+   self:init(module, fn, "spy", assert_fn)
+   return self
+end
+
+function doubles.Spy:_install()
+   (package.loaded[self.module])[self.fn] = function(...)
       local packed_result = _pack(pcall(self.original_method, ...))
       local err = packed_result[1] == false and packed_result[2] or nil
       local return_result = _pack(_unpack(packed_result, 2, packed_result.n))
@@ -223,7 +228,6 @@ function doubles.Spy.new(module, fn, assert_fn)
       if err then error(err) end
       return _unpack(return_result)
    end
-   return self
 end
 
 
@@ -265,9 +269,13 @@ function doubles.Stub.new(module, fn, assert_fn)
 
 
    self._default_returns_pre = _pack(nil)
-   self._canned_values_pre = {};
+   self._canned_values_pre = {}
 
-   (package.loaded[module])[fn] = function(...)
+   return self
+end
+
+function doubles.Stub:_install()
+   (package.loaded[self.module])[self.fn] = function(...)
       local returns = self.default_returns
       local arguments = _pack(...)
 
@@ -285,8 +293,6 @@ function doubles.Stub.new(module, fn, assert_fn)
       if exception then error(exception, 0) end
       return _unpack(returns)
    end
-
-   return self
 end
 
 

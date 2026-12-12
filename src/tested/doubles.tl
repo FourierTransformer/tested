@@ -123,7 +123,7 @@ function doubles.TestDouble:clear()
    self.called = {}
 end
 
-function doubles.TestDouble:revert()
+function doubles.TestDouble:_uninstall()
    (package.loaded[self.module] as {string: function})[self.fn] = self.original_method
 end
 
@@ -211,11 +211,16 @@ end
 --
 -- Spy
 --
-local spy_meta: metatable<types.Spy> = {__index = doubles.TestDouble}
+local spy_meta: metatable<types.Spy> = {__index = doubles.Spy}
+setmetatable(doubles.Spy, {__index=doubles.TestDouble})
 function doubles.Spy.new(module: string, fn: string, assert_fn: types.AssertFn): types.Spy
    local self: types.Spy = setmetatable({}, spy_meta)
    self:init(module, fn, "spy", assert_fn)
-   (package.loaded[module] as {string: function})[fn] = function(...: any): any
+   return self
+end
+
+function doubles.Spy:_install()
+   (package.loaded[self.module] as {string: function})[self.fn] = function(...: any): any
       local packed_result: table = _pack(pcall(self.original_method, ...) as any) as table
       local err = packed_result[1] == false and packed_result[2] or nil
       local return_result = _pack(_unpack(packed_result, 2, packed_result.n as integer))
@@ -223,7 +228,6 @@ function doubles.Spy.new(module: string, fn: string, assert_fn: types.AssertFn):
       if err then error(err) end
       return _unpack(return_result)
    end
-   return self
 end
 
 --
@@ -267,7 +271,11 @@ function doubles.Stub.new( module: string, fn: string, assert_fn: types.AssertFn
    self._default_returns_pre = _pack(nil)
    self._canned_values_pre = {}
 
-   (package.loaded[module] as {string: function})[fn] = function(...: any): any
+   return self
+end
+
+function doubles.Stub:_install()
+   (package.loaded[self.module] as {string: function})[self.fn] = function(...: any): any
       local returns = self.default_returns
       local arguments = _pack(...)
 
@@ -285,8 +293,6 @@ function doubles.Stub.new( module: string, fn: string, assert_fn: types.AssertFn
       if exception then error(exception, 0) end
       return _unpack(returns) as any
    end
-
-   return self
 end
 
 -- is_iterable, assert_arg_iterable, cycle_aware_copy, and deepcopy are from Penlight - MIT
