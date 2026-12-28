@@ -198,7 +198,7 @@ local function swap_os_exit(test_fn)
    return original_os_exit
 end
 
-local function install_test_doubles(self)
+function tested:_install_test_doubles()
    for _module, doubles_bundle in pairs(self.doubles) do
       for _function, double in pairs(doubles_bundle) do
          double:_install()
@@ -227,7 +227,7 @@ local function restore_stubs(self)
    end
 end
 
-local function revert_test_doubles(self)
+local function uninstall_test_doubles(self)
    for _module, doubles_bundle in pairs(self.doubles) do
       for _function, double in pairs(doubles_bundle) do
          double:clear()
@@ -346,7 +346,6 @@ function tested:_run(options)
       total_time = 0,
    }
 
-   install_test_doubles(self)
    if self.before_fn then logger:debug("%s: Running before function", self.filename); self.before_fn() end
 
    for i, test in ipairs(self.tests) do
@@ -406,8 +405,9 @@ function tested:_run(options)
    end
 
    if self.after_fn then logger:debug("%s: Running after function", self.filename); self.after_fn() end
-   revert_test_doubles(self)
+   uninstall_test_doubles(self)
    self.doubles = nil
+   self._class.loaded_modules = {}
 
    if test_results.counts.failed == 0 and test_results.counts.invalid == 0 then
       test_results.fully_tested = true

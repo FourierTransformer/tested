@@ -21,6 +21,7 @@ local doubles = { DoubleCall = {}, TestDouble = {}, Spy = {}, StubPartial = {}, 
 
 
 
+
 local function deep_compare(tbl1, tbl2)
    if tbl1 == tbl2 then
       return true
@@ -326,6 +327,7 @@ end
 local function deepcopy(t)
    return cycle_aware_copy(t, {})
 end
+
 
 function doubles.Stub:backup_pre_test()
    self._default_returns_pre = deepcopy(self.default_returns)

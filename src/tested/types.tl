@@ -281,6 +281,9 @@ local record types
    type AssertFn = function<T>(assertion: Assertion<T>): boolean, string
 
    interface TestedClass
+      -- the one module level option
+      strict_doubles: boolean
+
       -- context helper
       test_context: TestContext
       source: string
@@ -296,7 +299,7 @@ local record types
       new: function(options?: InitializerOptions): Tested
 
       -- Test Doubles
-      -- loaded_modules: {string: ModuleType}
+      loaded_modules: {string: ModuleType}
       spy: function(module: string, fn: string): Spy
       spies: function(module: string, functions: {string}): Bag
       stub: function(module: string, fn: string): Stub
@@ -321,6 +324,7 @@ local record types
       before_each_fn: function
       after_each_fn: function
 
+      _install_test_doubles: function(self: Tested)
       doubles: {string: {string: TestDouble}}
 
       -- doubles helpers

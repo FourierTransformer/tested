@@ -1,6 +1,10 @@
 local lfs = require("lfs")
 local tested = require("tested_core")
 local tl = require("tl")
+
+-- should stop the test doubles install steps during tested.new
+tested.strict_doubles = false
+
 -- local logging = require("tested.libs.logging")
 -- logging.set_level("DEBUG")
 
@@ -36,7 +40,7 @@ for _, filename in ipairs(files) do
    no_extension = no_extension:gsub(".tl$", "")
    local lua_module = no_extension:gsub("/", ".")
 
-   -- print(filename)
+   print(filename)
 
    local test = require(lua_module)
    table.insert(tests, test)

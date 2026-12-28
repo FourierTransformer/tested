@@ -210,6 +210,7 @@ local doubles = { DoubleCall = {}, TestDouble = {}, Spy = {}, StubPartial = {}, 
 
 
 
+
 local function deep_compare(tbl1, tbl2)
    if tbl1 == tbl2 then
       return true
@@ -515,6 +516,7 @@ end
 local function deepcopy(t)
    return cycle_aware_copy(t, {})
 end
+
 
 function doubles.Stub:backup_pre_test()
    self._default_returns_pre = deepcopy(self.default_returns)
@@ -1887,7 +1889,7 @@ local function swap_os_exit(test_fn)
    return original_os_exit
 end
 
-local function install_test_doubles(self)
+function tested:_install_test_doubles()
    for _module, doubles_bundle in pairs(self.doubles) do
       for _function, double in pairs(doubles_bundle) do
          double:_install()
@@ -1916,7 +1918,7 @@ local function restore_stubs(self)
    end
 end
 
-local function revert_test_doubles(self)
+local function uninstall_test_doubles(self)
    for _module, doubles_bundle in pairs(self.doubles) do
       for _function, double in pairs(doubles_bundle) do
          double:clear()
@@ -2035,7 +2037,6 @@ function tested:_run(options)
       total_time = 0,
    }
 
-   install_test_doubles(self)
    if self.before_fn then logger:debug("%s: Running before function", self.filename); self.before_fn() end
 
    for i, test in ipairs(self.tests) do
@@ -2095,8 +2096,9 @@ function tested:_run(options)
    end
 
    if self.after_fn then logger:debug("%s: Running after function", self.filename); self.after_fn() end
-   revert_test_doubles(self)
+   uninstall_test_doubles(self)
    self.doubles = nil
+   self._class.loaded_modules = {}
 
    if test_results.counts.failed == 0 and test_results.counts.invalid == 0 then
       test_results.fully_tested = true
@@ -2125,7 +2127,7 @@ local tested = require("tested_object")
 
 local logger = logging.get_logger("tested")
 
-local tested_class = {}
+local tested_class = { strict_doubles = true, loaded_modules = {} }
 
 
 function tested_class.new(options)
@@ -2168,6 +2170,10 @@ function tested_class.new(options)
       _class = tested_class,
    }
    setmetatable(self, { __index = tested })
+
+   if tested_class.strict_doubles == true then
+      self:_install_test_doubles()
+   end
 
    return self
 end
@@ -2318,18 +2324,22 @@ end
 
 local function validate_double_is_installable(module, fn)
 
+   if tested_class.test_context ~= nil then
+      error("It appears as if the test double '" .. tostring(module) .. "." .. tostring(fn) .. "'' has been initialized during a test. Test doubles can only be initialized within 'tested.new'.")
+   end
 
+   if tested_class.strict_doubles == true then
 
+      if tested_class.loaded_modules[module] == nil then
+         if shared.is_c_package(module) == false then
+            assert(package.loaded[module] == nil, "test doubles should be initialized within 'tested.new' and initialization should occur before the module has been required")
+         end
 
-
-
-
-
-
-   local ok, err = pcall(require, module)
-   if not ok then error("In '" .. debug.getinfo(3, "S").short_src .. "':' Unable to require module: " .. module .. ". Error: " .. tostring(err), 0) end
-
-
+         local ok, err = pcall(require, module)
+         if not ok then error("In '" .. debug.getinfo(3, "S").short_src .. "':' Unable to require module: " .. module .. ". Error: " .. tostring(err), 0) end
+      end
+      tested_class.loaded_modules[module] = shared.is_c_package(module) and "c" or "lua"
+   end
 
    assert(type(package.loaded[module]) == "table", "The module '" .. module .. "' must be a table, but appears to be a '" .. type(package.loaded[module]) .. "'")
    assert(type((package.loaded[module])[fn]) == "function", "Test doubles can only be installed on functions, " .. tostring(module) .. "." .. tostring(fn) .. " appears to be: " .. type((package.loaded[module])[fn]))
@@ -2373,7 +2383,9 @@ function tested_class.run_tests(tests, options)
    local tests_output = {}
    if options and options.random then shared.fisher_yates_shuffle(tests) end
    for i, test in ipairs(tests) do
+      if tested_class.strict_doubles == false then test:_install_test_doubles() end
       tests_output[i] = test:_run(test_options)
+
    end
 
    return shared.combine_results(tests_output)

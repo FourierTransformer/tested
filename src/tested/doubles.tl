@@ -21,6 +21,7 @@ end
 
 -- MIT licensed from https://gist.github.com/sapphyrus/fd9aeb871e3ce966cc4b0b969f62f539
 -- only used for stub table argument comparison. Should double check it works with cycles...
+-- could use the assert tables with a little bit of effort
 local function deep_compare(tbl1: table, tbl2: table): boolean
    if tbl1 == tbl2 then
       return true
@@ -327,6 +328,7 @@ local function deepcopy<T>(t: T): T
     return cycle_aware_copy(t,{})
 end
 
+-- allow manipulation of stub _during_ a test
 function doubles.Stub:backup_pre_test()
    self._default_returns_pre = deepcopy(self.default_returns)
    self._canned_values_pre = deepcopy(self.canned_values)

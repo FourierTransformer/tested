@@ -8,7 +8,7 @@ local tested = require("tested_object")
 
 local logger = logging.get_logger("tested")
 
-local tested_class: types.TestedClass = {}
+local tested_class: types.TestedClass = {strict_doubles = true, loaded_modules = {}}
 
 -- all the tested class methods
 function tested_class.new(options?: types.InitializerOptions): types.Tested
@@ -52,10 +52,14 @@ function tested_class.new(options?: types.InitializerOptions): types.Tested
    }
    setmetatable(self, {__index = tested})
 
+   if tested_class.strict_doubles == true then
+      self:_install_test_doubles()
+   end
+
    return self
 end
 
--- because things occaisionally get wrapped (assert_truthy and all the doubles assertions),
+-- because things occasionally get wrapped (assert_truthy and all the doubles assertions),
 -- we need to be able to get the original line numbers
 local function get_line_number(): integer
    for i = 2, 10 do
@@ -201,18 +205,22 @@ end
 
 local function validate_double_is_installable(module: string, fn: string)
    -- if package is not loaded via tested, see if it has already been loaded and error accordingly
-   -- if tested_class.test_context ~= nil then
-   --    error("It appears as if the test double '" .. tostring(module) .. "." .. tostring(fn) .. "'' has been initialized during a test. Test doubles can only be initialized within 'tested.new'.")
-   -- end
-   -- if tested_class.loaded_modules[module] == nil then
-   --    if shared.is_c_package(module) == false then
-   --       assert(package.loaded[module] == nil, "test doubles should be initialized within 'tested.new' and initialization should occur before the module has been required")
-   --    end
+   if tested_class.test_context ~= nil then
+      error("It appears as if the test double '" .. tostring(module) .. "." .. tostring(fn) .. "'' has been initialized during a test. Test doubles can only be initialized within 'tested.new'.")
+   end
 
-      local ok, err = pcall(require, module)
-      if not ok then error("In '" .. debug.getinfo(3, "S").short_src .. "':' Unable to require module: " ..  module .. ". Error: " .. tostring(err), 0) end
-   -- end
-   -- tested_class.loaded_modules[module] = shared.is_c_package(module) and "c" or "lua"
+   if tested_class.strict_doubles == true then
+      -- a slightly leaky, but somewhat convenient abstraction
+      if tested_class.loaded_modules[module] == nil then
+         if shared.is_c_package(module) == false then
+            assert(package.loaded[module] == nil, "test doubles should be initialized within 'tested.new' and initialization should occur before the module has been required")
+         end
+
+         local ok, err = pcall(require, module)
+         if not ok then error("In '" .. debug.getinfo(3, "S").short_src .. "':' Unable to require module: " ..  module .. ". Error: " .. tostring(err), 0) end
+      end
+      tested_class.loaded_modules[module] = shared.is_c_package(module) and "c" or "lua"
+   end
 
    assert(type(package.loaded[module]) == "table", "The module '" .. module .. "' must be a table, but appears to be a '" .. type(package.loaded[module]) .. "'")
    assert(type((package.loaded[module] as {string:any})[fn]) == "function", "Test doubles can only be installed on functions, " .. tostring(module) .. "." .. tostring(fn) .. " appears to be: " .. type((package.loaded[module] as {string:any})[fn]))
@@ -256,7 +264,9 @@ function tested_class.run_tests(tests: {types.Tested}, options?: types.TestedAPI
    local tests_output: {types.TestedOutput} = {}
    if options and options.random then shared.fisher_yates_shuffle(tests) end
    for i, test in ipairs(tests) do
+      if tested_class.strict_doubles == false then test:_install_test_doubles() end
       tests_output[i] = test:_run(test_options)
+      -- test doubles are automatically cleaned up at the end of _run
    end
 
    return shared.combine_results(tests_output)
