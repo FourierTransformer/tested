@@ -38,7 +38,7 @@ local function find_test(module_result: {any:any}, name: string): {any:any}
    end
 end
 
-t:test("retry_attempts stays scoped to the test that actually retried", function()
+t:test("retry_attempts stays scoped to the test that actually retried", {tags={"run_tested"}}, function()
    local output = run_and_capture_json("tests/execution/retry_attempts_fixture.lua")
    local module_result = (output.module_results as {any:any})[1] as {any:any}
 

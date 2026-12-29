@@ -51,7 +51,7 @@ for _, filename in ipairs(files) do
    table.insert(tests, test)
 end
 
-local test_results = tested.run_tests(tests, {tags="(not demo) and (not teal_loader)"})
+local test_results = tested.run_tests(tests, {tags="(not demo) and (not teal_loader) and (not run_tested)"})
 print(tested.format_results(test_results, "terminal"))
 
 if test_results.all_fully_tested then

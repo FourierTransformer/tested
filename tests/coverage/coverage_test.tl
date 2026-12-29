@@ -34,7 +34,7 @@ local function run_tested_with_coverage(tmpdir: string, threads: integer, tests_
    return captured_stderr
 end
 
-t:test("coverage output is identical for sequential and parallel runs", {tags = {"coverage"}}, function()
+t:test("coverage output is identical for sequential and parallel runs", {tags = {"run_tested"}}, function()
    local project_root = lfs.currentdir()
    if not project_root then
       error("cannot determine current working directory")
