@@ -2,6 +2,17 @@ local lfs = require("lfs")
 local tested = require("tested_core")
 local tl = require("tl")
 
+tested.install_doubles_early = false
+
+-- allow tested_core to act as tested to run regular tests
+package.preload["tested"] = function() return tested end
+
+-- should stop the test doubles install steps during tested.new
+
+
+-- local logging = require("tested.libs.logging")
+-- logging.set_level("DEBUG")
+
 -- since a lot of the tests are written in teal
 tl.loader()
 
@@ -34,11 +45,13 @@ for _, filename in ipairs(files) do
    no_extension = no_extension:gsub(".tl$", "")
    local lua_module = no_extension:gsub("/", ".")
 
+   -- print(filename)
+
    local test = require(lua_module)
    table.insert(tests, test)
 end
 
-local test_results = tested.run_tests(tests, {tags="(not demo) and (not teal_loader)"})
+local test_results = tested.run_tests(tests, {tags="(not demo) and (not teal_loader) and (not run_tested)"})
 print(tested.format_results(test_results, "terminal"))
 
 if test_results.all_fully_tested then

@@ -1,5 +1,5 @@
 -- this file is generated from the tested source.
--- It is intended to be used in a standlone manner.
+-- It is intended to be used in a standalone manner.
 -- it _does not_ provide the tested CLI tool.
 
 -- To install the CLI tool, please install via LuaRocks:
@@ -8,18 +8,11 @@
 -- The source code in this bundle is MIT Licensed, and also bundles in portions of the following:
 -- kikito's inspect and ansicolors (both MIT Licensed)
 
-
 do
 local _ENV = _ENV
 package.preload[ "tested.assert_table" ] = function( ... ) _ENV = _ENV;
 local inspect = require("tested.libs.inspect")
 local tadd = require("tested.libs.tadd")
-
-
-
-
-
-
 
 local DIFF_SYMBOL = {
    missing_key = "- ",
@@ -82,7 +75,6 @@ local function add_key_eq_error(prefix, key)
    tadd.add("~ ", prefix, ".", tostring(key), ": Not equal according to __eq\n")
 end
 
-
 local function get_shared_eq_function(a, b)
    local mt = getmetatable(a)
    if mt and mt == getmetatable(b) then
@@ -140,7 +132,6 @@ local function deep_compare(prefix, expected, actual, ancestors_expected, ancest
       end
    end
 
-
    keys, _key_length, sequence = inspect.getKeys(actual)
    for i = 1, sequence do
       if expected[i] == nil then add_index_error(prefix, i, "additional_key") end
@@ -167,8 +158,6 @@ local function assert_tables(expected, actual)
 
    end
 
-
-
    if #tadd.buffer == 0 then
       return true, ""
    end
@@ -186,45 +175,348 @@ end
 
 do
 local _ENV = _ENV
+package.preload[ "tested.doubles" ] = function( ... ) _ENV = _ENV;
+
+local _pack = table.pack or function(...)
+   local t = { ... }
+   t.n = select('#', ...)
+   return t
+end
+local _unpack = unpack or table.unpack
+
+local doubles = { DoubleCall = {}, TestDouble = {}, Spy = {}, StubPartial = {}, Stub = {} }
+
+local function deep_compare(tbl1, tbl2)
+   if tbl1 == tbl2 then
+      return true
+   elseif type(tbl1) == "table" and type(tbl2) == "table" then
+      for key1, value1 in pairs(tbl1) do
+         local value2 = tbl2[key1]
+
+         if value2 == nil then
+
+            return false
+         elseif value1 ~= value2 then
+            if type(value1) == "table" and type(value2) == "table" then
+               if not deep_compare(value1, value2) then
+                  return false
+               end
+            else
+               return false
+            end
+         end
+      end
+
+      for key2, _ in pairs(tbl2) do
+         if tbl1[key2] == nil then
+            return false
+         end
+      end
+
+      return true
+   end
+
+   return false
+end
+
+local function safe_concat(t, seperator)
+   local out = {}
+   for i = 1, t.n do out[i] = tostring(t[i]) end
+   return table.concat(out, seperator)
+end
+
+function doubles.TestDouble:init(module, fn, kind, assert_fn)
+   self.module = module
+   self.fn = fn
+   self.kind = kind
+   self.called = {}
+   self.assert_fn = assert_fn
+end
+
+local called_meta = { __index = doubles.DoubleCall }
+function doubles.DoubleCall.new(args, returns, exception, test_double)
+   local self = setmetatable({}, called_meta)
+   self.args = args
+   self.returns = returns
+   self.exception = exception
+   self.test_double = test_double
+   return self
+end
+
+function doubles.DoubleCall:assert_called_with(...)
+   local packed_args = _pack(...)
+   self.test_double.assert_fn({
+      given = ("the test double %s.%s"):format(self.test_double.module, self.test_double.fn),
+      should = ("be called with %s"):format(safe_concat(packed_args, ", ")),
+      expected = packed_args,
+      actual = self.args,
+   })
+end
+
+function doubles.DoubleCall:assert_returned(...)
+   local packed_return = _pack(...)
+   self.test_double.assert_fn({
+      given = ("%s.%s"):format(self.test_double.module, self.test_double.fn),
+      should = ("return with %s"):format(safe_concat(packed_return, ", ")),
+      expected = packed_return,
+      actual = self.returns,
+   })
+end
+
+function doubles.DoubleCall:assert_threw_error()
+   self.test_double.assert_fn({
+      given = ("the test double %s.%s"):format(self.test_double.module, self.test_double.fn),
+      should = "throws an error",
+      expected = true,
+      actual = not not self.exception,
+      debug_var = { called = self },
+   })
+end
+
+function doubles.TestDouble:update_called(arguments, returns, exception)
+   local call_result = doubles.DoubleCall.new(arguments, returns, exception, self)
+   table.insert(self.called, call_result)
+end
+
+function doubles.TestDouble:clear()
+   self.called = {}
+end
+
+function doubles.TestDouble:_uninstall()
+   (package.loaded[self.module])[self.fn] = self.original_method
+end
+
+function doubles.TestDouble:assert_called()
+   self.assert_fn({
+      given = ("the test double %s.%s"):format(self.module, self.fn),
+      should = "be called at least once",
+      expected = true,
+      actual = #self.called > 0,
+      debug_var = { ["times called"] = #self.called, called = self.called },
+   })
+end
+
+function doubles.TestDouble:assert_called_times(times)
+   self.assert_fn({
+      given = ("the test double %s.%s"):format(self.module, self.fn),
+      should = ("be called %d times"):format(times),
+      expected = times,
+      actual = #self.called,
+      debug_var = { ["times called"] = #self.called, called = self.called },
+   })
+end
+
+function doubles.TestDouble:assert_called_with(...)
+   local packed_args = _pack(...)
+   local success = false
+   for _, test_call in ipairs(self.called) do
+      local matched_args = deep_compare(test_call.args, packed_args)
+      if matched_args == true then success = true; break end
+   end
+   self.assert_fn({
+      given = ("the test double %s.%s"):format(self.module, self.fn),
+      should = ("be called with %s"):format(safe_concat(packed_args, ", ")),
+      expected = true,
+      actual = success,
+      debug_var = { ["times called"] = #self.called, called = self.called },
+   })
+end
+
+function doubles.TestDouble:assert_returned(...)
+   local packed_returns = _pack(...)
+   local success = false
+   for _, test_call in ipairs(self.called) do
+      local matched_args = deep_compare(test_call.returns, packed_returns)
+      if matched_args == true then success = true; break end
+   end
+   self.assert_fn({
+      given = ("the test double %s.%s"):format(self.module, self.fn),
+      should = ("return %s"):format(safe_concat(packed_returns, ", ")),
+      expected = true,
+      actual = success,
+      debug_var = { ["times called"] = #self.called, called = self.called },
+   })
+end
+
+function doubles.TestDouble:assert_threw_error()
+   local success = false
+   for _, test_call in ipairs(self.called) do
+      if test_call.exception then success = true; break end
+   end
+   self.assert_fn({
+      given = ("the test double %s.%s"):format(self.module, self.fn),
+      should = "throw an error",
+      expected = true,
+      actual = success,
+      debug_var = { ["times called"] = #self.called, called = self.called },
+   })
+end
+
+function doubles.TestDouble:first()
+   assert(self.called[1] ~= nil, string.format("Attempted to get first call on %s.%s, but no calls were made", self.module, self.fn))
+   return self.called[1]
+end
+
+function doubles.TestDouble:last()
+   assert(self.called[#self.called] ~= nil, string.format("Attempted to get last call %s.%s, but no calls were made", self.module, self.fn))
+   return self.called[#self.called]
+end
+
+function doubles.TestDouble:call(i)
+   assert(self.called[i] ~= nil, string.format("Attempted to get the %d call on %s.%s, but only %d %s made", i, self.module, self.fn, #self.called, (#self.called == 1 and "call was" or "calls were")))
+   return self.called[i]
+end
+
+local spy_meta = { __index = doubles.Spy }
+setmetatable(doubles.Spy, { __index = doubles.TestDouble })
+function doubles.Spy.new(module, fn, assert_fn)
+   local self = setmetatable({}, spy_meta)
+   self:init(module, fn, "spy", assert_fn)
+   return self
+end
+
+function doubles.Spy:_install()
+   self.original_method = (package.loaded[self.module])[self.fn];
+   (package.loaded[self.module])[self.fn] = function(...)
+      local packed_result = _pack(pcall(self.original_method, ...))
+      local err = packed_result[1] == false and packed_result[2] or nil
+      local return_result = _pack(_unpack(packed_result, 2, packed_result.n))
+      self:update_called(_pack(...), return_result, err)
+      if err then error(err) end
+      return _unpack(return_result)
+   end
+end
+
+local stub_partial_meta = { __index = doubles.StubPartial }
+function doubles.StubPartial.new(stub, called_with)
+   local self = setmetatable({}, stub_partial_meta)
+   self.stub = stub
+   self.called_with = called_with
+   return self
+end
+
+function doubles.StubPartial:returns(...)
+   local canned_value = {
+      arguments = self.called_with,
+      returns = _pack(...),
+   }
+   table.insert(self.stub.canned_values, canned_value)
+   return self.stub
+end
+
+function doubles.StubPartial:throws_exception(exception)
+   local canned_value = {
+      arguments = self.called_with,
+      exception = exception,
+   }
+   table.insert(self.stub.canned_values, canned_value)
+   return self.stub
+end
+
+local stub_meta = { __index = doubles.Stub }
+setmetatable(doubles.Stub, { __index = doubles.TestDouble })
+function doubles.Stub.new(module, fn, assert_fn)
+   local self = setmetatable({}, stub_meta)
+   self:init(module, fn, "stub", assert_fn)
+   self.default_returns = _pack(nil)
+   self.canned_values = {}
+
+   self._default_returns_pre = _pack(nil)
+   self._canned_values_pre = {}
+
+   return self
+end
+
+function doubles.Stub:_install()
+   self.original_method = (package.loaded[self.module])[self.fn];
+   (package.loaded[self.module])[self.fn] = function(...)
+      local returns = self.default_returns
+      local arguments = _pack(...)
+
+      local exception
+      for _, value in ipairs(self.canned_values) do
+         if deep_compare(value.arguments, arguments) then
+            if value.exception ~= nil then exception = value.exception end
+            returns = value.returns
+            break
+         end
+      end
+
+      self:update_called(arguments, returns, exception)
+
+      if exception then error(exception, 0) end
+      return _unpack(returns)
+   end
+end
+
+local function is_iterable(val)
+   if type(val) == 'table' then return true end
+   local mt = getmetatable(val)
+   return mt and mt.__pairs and true
+end
+
+local function assert_arg_iterable(val)
+   if not is_iterable(val) then
+      error("iterable")
+   end
+end
+
+local function cycle_aware_copy(t, cache)
+   if type(t) ~= 'table' then return t end
+   if cache[t] then return cache[t] end
+   assert_arg_iterable(t)
+   local res = {}
+   cache[t] = res
+   local mt = getmetatable(t)
+   for k, v in pairs(t) do
+      res[cycle_aware_copy(k, cache)] = cycle_aware_copy(v, cache)
+   end
+   setmetatable(res, mt)
+   return res
+end
+
+local function deepcopy(t)
+   return cycle_aware_copy(t, {})
+end
+
+function doubles.Stub:backup_pre_test()
+   self._default_returns_pre = deepcopy(self.default_returns)
+   self._canned_values_pre = deepcopy(self.canned_values)
+end
+
+function doubles.Stub:restore_pre_test()
+   self.default_returns = self._default_returns_pre
+   self._default_returns_pre = nil
+
+   self.canned_values = self._canned_values_pre
+   self._canned_values_pre = nil
+end
+
+function doubles.Stub:default(...)
+   self.default_returns = _pack(...)
+   return self
+end
+
+function doubles.Stub:called_with(...)
+   return doubles.StubPartial.new(self, _pack(...))
+end
+
+function doubles.Stub:reset()
+   self.default_returns = _pack(nil)
+   self.canned_values = {}
+end
+
+return doubles
+end
+end
+
+do
+local _ENV = _ENV
 package.preload[ "tested.libs.ansicolors" ] = function( ... ) _ENV = _ENV;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 local function isWindows()
    return type(package) == 'table' and type(package.config) == 'string' and package.config:sub(1, 1) == '\\'
 end
-
-
-
-
-
-
-
-
-
-
 
 local enabled = not isWindows()
 if isWindows() then
@@ -240,11 +532,9 @@ if isWindows() then
    end
 end
 
-
 local keys = {
 
    reset = 0,
-
 
    bright = 1,
    dim = 2,
@@ -252,7 +542,6 @@ local keys = {
    blink = 5,
    reverse = 7,
    hidden = 8,
-
 
    black = 30,
    red = 31,
@@ -263,7 +552,6 @@ local keys = {
    cyan = 36,
    white = 37,
    grey = 38,
-
 
    blackbg = 40,
    redbg = 41,
@@ -300,8 +588,6 @@ local function replaceCodes(str)
    return str
 end
 
-
-
 local function ansicolors(str)
    str = tostring(str or '')
 
@@ -310,13 +596,8 @@ end
 
 local colors = {}
 
-
-
-
-
 colors.noReset = replaceCodes
 colors.enable = function(val) enabled = not not val end
-
 
 local colors_mt
 colors_mt = {
@@ -333,34 +614,7 @@ do
 local _ENV = _ENV
 package.preload[ "tested.libs.inspect" ] = function( ... ) _ENV = _ENV;
 
-
-
-
-
-
 local inspect = { Options = {} }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 inspect._VERSION = 'inspect.lua 3.1.0'
 inspect._URL = 'http://github.com/kikito/inspect.lua'
@@ -403,15 +657,12 @@ local function rawpairs(t)
    return next, t, nil
 end
 
-
-
 local function smartQuote(str)
    if match(str, '"') and not match(str, "'") then
       return "'" .. str .. "'"
    end
    return '"' .. gsub(str, '"', '\\"') .. '"'
 end
-
 
 local shortControlCharEscapes = {
    ["\a"] = "\\a", ["\b"] = "\\b", ["\f"] = "\\f", ["\n"] = "\\n",
@@ -452,14 +703,12 @@ local defaultTypeOrders = {
 local function sortKeys(a, b)
    local ta, tb = type(a), type(b)
 
-
    if ta == tb and (ta == 'string' or ta == 'number') then
       return (a) < (b)
    end
 
    local dta = defaultTypeOrders[ta] or 100
    local dtb = defaultTypeOrders[tb] or 100
-
 
    return dta == dtb and ta < tb or dta < dtb
 end
@@ -509,7 +758,6 @@ local function makePath(path, a, b)
    return newPath
 end
 
-
 local function processRecursive(process,
    item,
    path,
@@ -543,18 +791,7 @@ local function puts(buf, str)
    buf[buf.n] = str
 end
 
-
-
 local Inspector = {}
-
-
-
-
-
-
-
-
-
 
 local Inspector_mt = { __index = Inspector }
 
@@ -640,9 +877,6 @@ function Inspector:putValue(v)
    end
 end
 
-
-
-
 function inspect.inspect(root, options)
    options = options or {}
 
@@ -673,7 +907,6 @@ function inspect.inspect(root, options)
    return table.concat(inspector.buf)
 end
 
-
 inspect.getKeys = getKeys
 inspect.countCycles = countCycles
 
@@ -686,34 +919,7 @@ local _ENV = _ENV
 package.preload[ "tested.libs.logging" ] = function( ... ) _ENV = _ENV;
 local colors = require("tested.libs.ansicolors")
 
-
-
 local logging = {}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 local LoggerBase = {}
 function LoggerBase:set_level(log_level)
@@ -807,18 +1013,9 @@ do
 local _ENV = _ENV
 package.preload[ "tested.libs.shared" ] = function( ... ) _ENV = _ENV;
 
-
 local types = require("tested.types")
 
-
 local shared = {}
-
-
-
-
-
-
-
 
 local cli_to_display = {
    ["skip"] = "SKIP",
@@ -830,7 +1027,7 @@ local cli_to_display = {
 
 }
 
-shared.version = "tested v0.6.0"
+shared.version = "tested v0.7.0"
 
 shared.blocking_sleep = function(s) local end_time = os.clock() + s; repeat until os.clock() > end_time end
 
@@ -850,7 +1047,6 @@ function shared.create_tags_function(tags)
       return 'tags["' .. word .. '"]'
    end))
    local tag_filter = "local tags = ... \nreturn " .. lua_expr
-
 
    local string_loader = loadstring or load
    local loaded = string_loader(tag_filter)
@@ -918,6 +1114,56 @@ function shared.combine_results(tests_output)
    return output
 end
 
+function shared.convert_to_test_options(options)
+   local test_options
+   if options then
+      assert(type(options) == "table", "The tested options should be a 'table', you have passed in a '" .. type(options) .. "'")
+      if options.random then assert(type(options.random) == "boolean", "The tested option 'random' should be a 'boolean', but you passed in a '" .. type(options.random) .. "'") end
+      if options.filter then assert(type(options.filter) == "string", "The tested option 'filter' should be a 'string', but you passed in a '" .. type(options.filter) .. "'") end
+      if options.tags then assert(type(options.tags) == "string", "The tested option 'tags' should be a 'string', but you passed in a '" .. type(options.tags) .. "'") end
+      if options.clock_s then assert(type(options.clock_s) == "function", "The tested option 'clock_s' should be a 'function', but you passed in a '" .. type(options.clock_s) .. "'") end
+      if options.sleep_s then assert(type(options.sleep_s) == "function", "The tested option 'sleep_s' should be a 'function', but you passed in a '" .. type(options.sleep_s) .. "'") end
+      test_options = {
+         random = options.random,
+         filter = options.filter,
+         clock_s = options.clock_s or os.clock,
+         sleep_s = options.sleep_s or shared.blocking_sleep,
+      }
+      if options.tags then test_options.tags_filter = shared.create_tags_function(options.tags) end
+   else
+      test_options = {
+         clock_s = os.clock,
+         sleep_s = shared.blocking_sleep,
+      }
+   end
+   return test_options
+end
+
+local _searchpath = package.searchpath or function(name, path, sep, rep)
+   sep = sep or "."
+   rep = rep or _G.package.config:sub(1, 1)
+   do
+      local s, e = name:find(sep, nil, true)
+      while s do
+         name = name:sub(1, s - 1) .. rep .. name:sub(e + 1, -1)
+         s, e = name:find(sep, s + #rep + 1, true)
+      end
+   end
+   local tried = {}
+   for m in path:gmatch('[^;]+') do
+      local nm = m:gsub('?', name)
+      tried[#tried + 1] = nm
+      local f = io.open(nm, 'r')
+      if f then f:close(); return nm end
+   end
+   return nil, "\tno file '" .. table.concat(tried, "'\n\tno file '") .. "'"
+end
+
+function shared.is_c_package(module_name)
+   if _searchpath(module_name, package.cpath) then return true end
+   return false
+end
+
 return shared
 end
 end
@@ -926,15 +1172,7 @@ do
 local _ENV = _ENV
 package.preload[ "tested.libs.tadd" ] = function( ... ) _ENV = _ENV;
 
-
-
 local tadd = {}
-
-
-
-
-
-
 
 tadd.buffer = {}
 
@@ -943,8 +1181,6 @@ function tadd.clear()
       tadd.buffer[i] = nil
    end
 end
-
-
 
 function tadd.add(...)
    local table_size = #tadd.buffer
@@ -973,11 +1209,9 @@ local _ENV = _ENV
 package.preload[ "tested.results.plain" ] = function( ... ) _ENV = _ENV;
 local terminal = require("tested.results.terminal")
 
-
 local plain = {}
 
 plain.format = "plain"
-
 
 terminal.colors.enable(false)
 plain.header = terminal.header
@@ -1106,12 +1340,8 @@ local COLOR_MAP = {
 
 local terminal = {}
 
-
-
-
 terminal.format = "terminal"
 terminal.supports_show = true
-
 
 terminal.colors = colors
 
@@ -1149,7 +1379,6 @@ local function format_assertion_result(assertion_result)
          tadd.add("  Should: ", assertion_result.should)
       end
 
-
    elseif assertion_result.should then
       tadd.add(" - Should: ", assertion_result.should)
    end
@@ -1159,7 +1388,6 @@ end
 function terminal.results(tested_result, test_types_to_display)
    tadd.new("%{bright}- ", tested_result.filename, to_ms(tested_result.total_time), "%{reset}\n")
    for _, test_result in ipairs(tested_result.tests) do
-
 
       if test_types_to_display[test_result.result] then
          tadd.add(COLOR_MAP[test_result.result], SYMBOL_MAP[test_result.result], " ", test_result.name, to_ms(test_result.time, false), "%{reset}\n")
@@ -1187,7 +1415,6 @@ function terminal.results(tested_result, test_types_to_display)
    return colors(tadd.tostring())
 end
 
-
 local function test_counts_s(test_count)
    if test_count == 1 then
       return tostring(test_count) .. " test"
@@ -1205,8 +1432,6 @@ function terminal.summary(output)
    " passed%{reset}, %{red}",
    tostring(output.total_counts.failed),
    " failed%{reset}")
-
-
 
    if output.total_counts.expected > 0 then
       tadd.add(
@@ -1239,117 +1464,28 @@ return terminal
 end
 end
 
+do
+local _ENV = _ENV
+package.preload[ "tested.types" ] = function( ... ) _ENV = _ENV;
 
-local assert_table = require("tested.assert_table")
-local inspect = require("tested.libs.inspect")
-local shared = require("tested.libs.shared")
+local types = {}
+
+return types
+end
+end
+
+do
+local _ENV = _ENV
+package.preload[ "tested_object" ] = function( ... ) _ENV = _ENV;
+
 local logging = require("tested.libs.logging")
+local shared = require("tested.libs.shared")
 
 local logger = logging.get_logger("tested")
 
-local tested_class = {}
 local tested = {}
 
 local options_set = { tags = true, expected = true, run_when = true, retries = true, retry_delay = true }
-
-
-function tested_class.new(filename)
-   if filename == nil then
-      filename = debug.getinfo(2, "S").short_src
-   end
-
-   local self = {
-      tests = {},
-      run_only_tests = false,
-      filename = filename,
-   }
-   setmetatable(self, { __index = tested })
-
-   return self
-end
-
-function tested_class.assert(assertion)
-   local errors = {}
-   if assertion.expected == nil then table.insert(errors, "In assertion table, 'expected' is currently 'nil'.") end
-   if assertion.actual == nil then table.insert(errors, "In assertion table, 'actual' is currently 'nil'.") end
-   if #errors ~= 0 then return false, table.concat(errors, "\n") .. "\nCannot perform comparisons with 'nil' - use 'tested.assert_nil' for 'nil' comparison." end
-   if assertion.given and type(assertion.given) ~= "string" then
-      table.insert(errors, "In assertion table, 'given' should be a 'string'. It appears to be a '" .. type(assertion.given) .. "' with value: '" .. tostring(assertion.given) .. "'.")
-   end
-   if assertion.should and type(assertion.should) ~= "string" then
-      table.insert(errors, "In assertion table, 'should' should be a 'string'. It appears to be a '" .. type(assertion.should) .. "' with value: " .. tostring(assertion.should) .. "'.")
-   end
-   if #errors ~= 0 then return false, table.concat(errors, "\n") end
-   local expected_type = type(assertion.expected)
-   local actual_type = type(assertion.actual)
-
-   if actual_type ~= expected_type then
-      return false, "Actual: " .. tostring(assertion.actual) .. " (as '" ..
-      actual_type .. "'). Expected: " .. tostring(assertion.expected) .. " (as '" .. expected_type .. "')"
-   end
-
-
-
-   if actual_type == "table" and expected_type == "table" then
-      return assert_table(assertion.expected, assertion.actual)
-   end
-
-   if assertion.actual == assertion.expected then
-      return true, ""
-   end
-
-   return false, "Actual: " .. tostring(assertion.actual) .. "\nExpected: " .. tostring(assertion.expected)
-end
-
-
-function tested_class.assert_nil(assertion)
-   assertion.should = assertion.should or "be nil"
-   if assertion.actual == nil then
-      return true, ""
-   end
-
-   return false, "Actual: " .. tostring(assertion.actual) .. "\nExpected: nil"
-end
-
-function tested_class.assert_truthy(assertion)
-   return tested_class.assert({ given = assertion.given, should = assertion.should or "be truthy", expected = true, actual = (not not (assertion.actual)), debug_var = assertion.debug_var })
-end
-
-function tested_class.assert_falsy(assertion)
-   return tested_class.assert({ given = assertion.given, should = assertion.should or "be falsy", expected = false, actual = (not not (assertion.actual)), debug_var = assertion.debug_var })
-end
-
-function tested_class.assert_throws_exception(assertion)
-   if assertion.expected then
-      local function wrapped_pcall()
-         local ok, err = pcall(function() assertion.actual() end)
-         if type(err) == "string" then
-            return { ok, err:match("^.+:%d+: (.+)$") or err }
-         else
-            return { ok, err }
-         end
-      end
-
-      return tested_class.assert({
-         given = assertion.given,
-         should = assertion.should or "throw exception with error message",
-         expected = { false, assertion.expected },
-         actual = wrapped_pcall(),
-         debug_var = assertion.debug_var,
-      })
-   else
-      return tested_class.assert({
-         given = assertion.given,
-         should = assertion.should or "throw exception",
-         expected = false,
-         actual = pcall(function() assertion.actual() end),
-         debug_var = assertion.debug_var,
-      })
-   end
-end
-
-
-
 
 local tested_object_call_error = "on your tested object ensure you are calling ':test' and not '.test'"
 
@@ -1420,7 +1556,6 @@ local function extract_fn_and_options(test_name, fn_or_options, fn, filename)
    return fn, options
 end
 
-
 function tested:test(name, fn_or_options, fn)
    assert(type(self) == "table", tested_object_call_error)
    local func, options = extract_fn_and_options(name, fn_or_options, fn, self.filename)
@@ -1460,6 +1595,28 @@ function tested:after_each(fn)
    self.after_each_fn = fn
 end
 
+local function get_keys(t)
+   local out = {}
+   for k, _ in pairs(t) do
+      table.insert(out, "'" .. tostring(k) .. "'")
+   end
+   return out
+end
+
+function tested:double(module, fn)
+   assert(self.doubles[module] ~= nil, "The module '" .. tostring(module) .. "' is not a registered double. The registered modules are: " .. table.concat(get_keys(self.doubles), ", "))
+   assert(self.doubles[module][fn] ~= nil, "The function '" .. tostring(fn) .. "' is not a registered double in the module '" .. module .. "'. The registered functions are: " .. table.concat(get_keys(self.doubles[module]), ", "))
+   return self.doubles[module][fn]
+end
+
+function tested:stub(module, fn)
+   local double = self:double(module, fn)
+   if double.kind == "stub" then
+      return double
+   end
+   error("Not a stub bub")
+end
+
 local function should_skip_test(test, run_only, options)
    if run_only and test.kind ~= "only" then
       return "SKIP", "Only running 'tested:only' tests"
@@ -1493,65 +1650,16 @@ local function captured_os_exit(code)
    error(prefix .. " intercepted — something tried to exit out of the process", 0)
 end
 
-
-
-
-
-
-local function wrap_assert(self, test_output)
-   local original_assert = tested_class.assert
-   local original_assert_nil = tested_class.assert_nil
+local function setup_context(self, test_output)
    local counters = { total = 0, failed = 0 }
-
-   local function record_result(ok, err, assertion, line_number)
-      counters.total = counters.total + 1
-      local assertion_result = {
-         filename = self.filename,
-         line_number = line_number,
-         given = assertion.given,
-         should = assertion.should,
-      }
-      if ok == false then
-         counters.failed = counters.failed + 1
-         assertion_result.result = "FAIL"
-         assertion_result.error_message = err
-         if assertion.debug_var ~= nil then
-            if type(assertion.debug_var) == "table" then
-               assertion_result.error_message = "debug_var: " .. inspect.inspect(assertion.debug_var, {})
-            else
-               assertion_result.error_message = "debug_var: " .. tostring(assertion.debug_var)
-            end
-         end
-      else
-         assertion_result.result = "PASS"
-      end
-      table.insert(test_output.assertion_results, assertion_result)
-   end
-
-   tested_class.assert = function(assertion)
-      local line_number = debug.getinfo(2, "l").currentline
-      logger:debug("%s (%s): Running assertion on line: %d", self.filename, test_output.name, line_number)
-      local ok, err = original_assert(assertion)
-      record_result(ok, err, assertion, line_number)
-      return ok, err
-   end
-
-   tested_class.assert_nil = function(assertion)
-      local line_number = debug.getinfo(2, "l").currentline
-      logger:debug("%s (%s): Running assertion on line: %d", self.filename, test_output.name, line_number)
-      local ok, err = original_assert_nil(assertion)
-      record_result(ok, err, assertion, line_number)
-      return ok, err
-   end
-
-   local function restore()
-      tested_class.assert = original_assert
-      tested_class.assert_nil = original_assert_nil
-   end
-
-   return counters, restore
+   self._class.test_context = {
+      filename = self.filename,
+      name = test_output.name,
+      output = test_output,
+      counters = counters,
+   }
+   return counters
 end
-
 
 local function swap_os_exit(test_fn)
    local original_os_exit
@@ -1564,6 +1672,44 @@ local function swap_os_exit(test_fn)
       os.exit = captured_os_exit
    end
    return original_os_exit
+end
+
+function tested:_install_test_doubles()
+   for _module, doubles_bundle in pairs(self.doubles) do
+      for _function, double in pairs(doubles_bundle) do
+         double:_install()
+      end
+   end
+end
+
+local function clear_test_doubles_and_backup_stubs(self)
+   for _module, doubles_bundle in pairs(self.doubles) do
+      for _fn, double in pairs(doubles_bundle) do
+         double:clear()
+         if double.kind == "stub" then
+            double:backup_pre_test()
+         end
+      end
+   end
+end
+
+local function restore_stubs(self)
+   for _module, doubles_bundle in pairs(self.doubles) do
+      for _fn, double in pairs(doubles_bundle) do
+         if double.kind == "stub" then
+            double:restore_pre_test()
+         end
+      end
+   end
+end
+
+local function uninstall_test_doubles(self)
+   for _module, doubles_bundle in pairs(self.doubles) do
+      for _function, double in pairs(doubles_bundle) do
+         double:clear()
+         double:_uninstall()
+      end
+   end
 end
 
 local function xpcall_handler(e)
@@ -1597,7 +1743,6 @@ local function restore_os_exit(test_fn, original)
       os.exit = original
    end
 end
-
 
 local function adjust_for_expected(expected, test_output)
    if expected ~= nil then
@@ -1639,9 +1784,11 @@ local function add_up_test_results(test_output, test_counts)
 end
 
 local function run_test(self, test, test_output)
+   clear_test_doubles_and_backup_stubs(self)
+
    if self.before_each_fn then logger:debug("%s: Running before_each function", self.filename); self.before_each_fn() end
 
-   local assertions, restore = wrap_assert(self, test_output)
+   local assertions = setup_context(self, test_output)
    local original_os_exit = swap_os_exit(test.fn)
 
    local ok, err = xpcall(test.fn, xpcall_handler)
@@ -1649,37 +1796,12 @@ local function run_test(self, test, test_output)
    logger:debug("%s (%s): Current Test Result: %s", self.filename, test.name, test_output.result)
 
    restore_os_exit(test.fn, original_os_exit)
-   restore()
-
+   self._class.test_context = nil
+   restore_stubs(self)
 
    adjust_for_expected(test.options.expected, test_output)
 
    if self.after_each_fn then logger:debug("%s: Running after_each function", self.filename); self.after_each_fn() end
-end
-
-local function convert_to_test_options(options)
-   local test_options
-   if options then
-      assert(type(options) == "table", "The tested options should be a 'table', you have passed in a '" .. type(options) .. "'")
-      if options.random then assert(type(options.random) == "boolean", "The tested option 'random' should be a 'boolean', but you passed in a '" .. type(options.random) .. "'") end
-      if options.filter then assert(type(options.filter) == "string", "The tested option 'filter' should be a 'string', but you passed in a '" .. type(options.filter) .. "'") end
-      if options.tags then assert(type(options.tags) == "string", "The tested option 'tags' should be a 'string', but you passed in a '" .. type(options.tags) .. "'") end
-      if options.clock_s then assert(type(options.clock_s) == "function", "The tested option 'clock_s' should be a 'function', but you passed in a '" .. type(options.clock_s) .. "'") end
-      if options.sleep_s then assert(type(options.sleep_s) == "function", "The tested option 'sleep_s' should be a 'function', but you passed in a '" .. type(options.sleep_s) .. "'") end
-      test_options = {
-         random = options.random,
-         filter = options.filter,
-         clock_s = options.clock_s or os.clock,
-         sleep_s = options.sleep_s or shared.blocking_sleep,
-      }
-      if options.tags then test_options.tags_filter = shared.create_tags_function(options.tags) end
-   else
-      test_options = {
-         clock_s = os.clock,
-         sleep_s = shared.blocking_sleep,
-      }
-   end
-   return test_options
 end
 
 function tested:_run(options)
@@ -1692,7 +1814,6 @@ function tested:_run(options)
       counts = { passed = 0, failed = 0, expected = 0, skipped = 0, filtered = 0, invalid = 0 },
       tests = {},
 
-
       filename = self.filename,
       fully_tested = false,
       total_time = 0,
@@ -1703,7 +1824,6 @@ function tested:_run(options)
    for i, test in ipairs(self.tests) do
 
       local retry_attempts = {}
-
 
       local test_result = { assertion_results = {}, name = test.name, options = test.options }
 
@@ -1725,7 +1845,6 @@ function tested:_run(options)
       local result = test_result.result
       local is_passing = result == "PASS" or result == "EXPECTED_FAIL" or result == "EXPECTED_EXCEPTION" or result == "EXPECTED_UNKNOWN"
 
-
       local retry_count = 0
       if test.options.retries and not skip_result and not is_passing and test.options.retries > 0 then
          while retry_count < test.options.retries do
@@ -1740,16 +1859,13 @@ function tested:_run(options)
          end
       end
 
-
       if retry_count > 0 then
          test_result.time = (options.clock_s() - start)
       end
 
       logger:debug("%s (%s): Final Test Result: %s", self.filename, test.name, test_result.result)
 
-
       add_up_test_results(test_result, test_results.counts)
-
 
       test_result.retry_attempts = retry_attempts
       test_results.tests[i] = test_result
@@ -1757,6 +1873,9 @@ function tested:_run(options)
    end
 
    if self.after_fn then logger:debug("%s: Running after function", self.filename); self.after_fn() end
+   uninstall_test_doubles(self)
+   self.doubles = nil
+   self._class.loaded_modules = {}
 
    if test_results.counts.failed == 0 and test_results.counts.invalid == 0 then
       test_results.fully_tested = true
@@ -1767,17 +1886,266 @@ end
 
 function tested:run(options)
    assert(type(self) == "table", tested_object_call_error)
-   local test_options = convert_to_test_options(options)
+   local test_options = shared.convert_to_test_options(options)
    return self:_run(test_options)
 end
 
+return tested
+end
+end
+
+local _doubles = require("tested.doubles")
+local assert_table = require("tested.assert_table")
+local inspect = require("tested.libs.inspect")
+local logging = require("tested.libs.logging")
+local shared = require("tested.libs.shared")
+local tested = require("tested_object")
+
+local logger = logging.get_logger("tested")
+
+local tested_class = { install_doubles_early = true, loaded_modules = {} }
+
+function tested_class.new(options)
+   local filename
+   tested_class.source = debug.getinfo(2, "S").short_src
+   if options and options.filename ~= nil then
+      assert(type(options.filename) == "string", "The option 'filename' must be a string, it currently appears to be a '" .. type(options.filename) .. "'")
+      filename = options.filename
+   else
+      filename = tested_class.source
+   end
+
+   local doubles = {}
+   if options and options.doubles ~= nil then
+      for _, double in ipairs(options.doubles) do
+         local bag_double_or_double = double
+
+         if bag_double_or_double.kind == "bag" then
+            for _, bagged_double in ipairs(bag_double_or_double.bag) do
+               if doubles[bagged_double.module] == nil then doubles[bagged_double.module] = {} end
+
+               if doubles[bagged_double.module][bagged_double.fn] ~= nil then error("A test double '" .. bagged_double.fn .. "' on '" .. bagged_double.module .. "' already exists. Only one test double can be installed on a function at a time.", 2) end
+               doubles[bagged_double.module][bagged_double.fn] = bagged_double
+            end
+         else
+            if doubles[double.module] == nil then doubles[double.module] = {} end
+            if doubles[double.module][double.fn] ~= nil then error("A test double '" .. double.fn .. "' on '" .. double.module .. "' already exists. Only one test double can be installed on a function at a time.", 2) end
+            doubles[double.module][double.fn] = double
+         end
+      end
+   end
+
+   local self = {
+      tests = {},
+      doubles = doubles,
+      run_only_tests = false,
+      filename = filename,
+      _class = tested_class,
+   }
+   setmetatable(self, { __index = tested })
+
+   if tested_class.install_doubles_early == true then
+
+      assert(next(tested_class.loaded_modules) == nil, "prolly use tested.install_doubles_early=false")
+
+      for module, doubles_bundle in pairs(doubles) do
+
+         if tested_class.loaded_modules[module] == nil then
+            if shared.is_c_package(module) == false then
+               assert(package.loaded[module] == nil, "test doubles should be initialized within 'tested.new' and initialization should occur before the module has been required")
+            end
+
+            local ok, err = pcall(require, module)
+            if not ok then error("In '" .. debug.getinfo(3, "S").short_src .. "':' Unable to require module: " .. module .. ". Error: " .. tostring(err), 0) end
+         end
+         tested_class.loaded_modules[module] = shared.is_c_package(module) and "c" or "lua"
+
+         assert(type(package.loaded[module]) == "table", "The module '" .. module .. "' must be a table, but appears to be a '" .. type(package.loaded[module]) .. "'")
+         for fn, _double in pairs(doubles_bundle) do
+            assert(type((package.loaded[module])[fn]) == "function", "Test doubles can only be installed on functions, " .. tostring(module) .. "." .. tostring(fn) .. " appears to be: " .. type((package.loaded[module])[fn]))
+         end
+      end
+
+      self:_install_test_doubles()
+   end
+
+   return self
+end
+
+local function get_line_number()
+   for i = 2, 10 do
+      local info = debug.getinfo(i, "Sl")
+      if info then
+         if info.short_src == tested_class.source then return info.currentline end
+         if info.short_src == "[C]" then return debug.getinfo(i - 1, "l").currentline end
+      else
+         break
+      end
+   end
+   return -1
+end
+
+local function record_result(ok, err, assertion, line_number)
+   local counters = tested_class.test_context.counters
+   counters.total = counters.total + 1
+   local assertion_result = {
+      filename = tested_class.test_context.filename,
+      line_number = line_number,
+      given = assertion.given,
+      should = assertion.should,
+   }
+   if ok == false then
+      counters.failed = counters.failed + 1
+      assertion_result.result = "FAIL"
+      assertion_result.error_message = err
+      if assertion.debug_var ~= nil then
+         if type(assertion.debug_var) == "table" then
+            assertion_result.error_message = "debug_var: " .. inspect.inspect(assertion.debug_var, {})
+         else
+            assertion_result.error_message = "debug_var: " .. tostring(assertion.debug_var)
+         end
+      end
+   else
+      assertion_result.result = "PASS"
+   end
+   table.insert(tested_class.test_context.output.assertion_results, assertion_result)
+end
+
+local function tested_assert(assertion)
+   local errors = {}
+   if assertion.expected == nil then table.insert(errors, "In assertion table, 'expected' is currently 'nil'.") end
+   if assertion.actual == nil then table.insert(errors, "In assertion table, 'actual' is currently 'nil'.") end
+   if #errors ~= 0 then return false, table.concat(errors, "\n") .. "\nCannot perform comparisons with 'nil' - use 'tested.assert_nil' for 'nil' comparison." end
+   if assertion.given and type(assertion.given) ~= "string" then
+      table.insert(errors, "In assertion table, 'given' should be a 'string'. It appears to be a '" .. type(assertion.given) .. "' with value: '" .. tostring(assertion.given) .. "'.")
+   end
+   if assertion.should and type(assertion.should) ~= "string" then
+      table.insert(errors, "In assertion table, 'should' should be a 'string'. It appears to be a '" .. type(assertion.should) .. "' with value: " .. tostring(assertion.should) .. "'.")
+   end
+   if #errors ~= 0 then return false, table.concat(errors, "\n") end
+   local expected_type = type(assertion.expected)
+   local actual_type = type(assertion.actual)
+
+   if actual_type ~= expected_type then
+      return false, "Actual: " .. tostring(assertion.actual) .. " (as '" ..
+      actual_type .. "'). Expected: " .. tostring(assertion.expected) .. " (as '" .. expected_type .. "')"
+   end
+
+   if actual_type == "table" and expected_type == "table" then
+      return assert_table(assertion.expected, assertion.actual)
+   end
+
+   if assertion.actual == assertion.expected then
+      return true, ""
+   end
+
+   return false, "Actual: " .. tostring(assertion.actual) .. "\nExpected: " .. tostring(assertion.expected)
+end
+
+function tested_class.assert(assertion)
+   local line_number = get_line_number()
+   logger:debug("%s (%s): Running assertion on line: %d", tested_class.test_context.filename, tested_class.test_context.name, line_number)
+   local ok, err = tested_assert(assertion)
+   record_result(ok, err, assertion, line_number)
+   return ok, err
+end
+
+local function assert_nil(assertion)
+   assertion.should = assertion.should or "be nil"
+   if assertion.actual == nil then
+      return true, ""
+   end
+
+   return false, "Actual: " .. tostring(assertion.actual) .. "\nExpected: nil"
+end
+
+function tested_class.assert_nil(assertion)
+   local line_number = get_line_number()
+   logger:debug("%s (%s): Running assertion on line: %d", tested_class.test_context.filename, tested_class.test_context.name, line_number)
+   local ok, err = assert_nil(assertion)
+   record_result(ok, err, assertion, line_number)
+   return ok, err
+end
+
+function tested_class.assert_truthy(assertion)
+   return tested_class.assert({ given = assertion.given, should = assertion.should or "be truthy", expected = true, actual = (not not (assertion.actual)), debug_var = assertion.debug_var })
+end
+
+function tested_class.assert_falsy(assertion)
+   return tested_class.assert({ given = assertion.given, should = assertion.should or "be falsy", expected = false, actual = (not not (assertion.actual)), debug_var = assertion.debug_var })
+end
+
+function tested_class.assert_throws_exception(assertion)
+   if assertion.expected then
+      local function wrapped_pcall()
+         local ok, err = pcall(function() assertion.actual() end)
+         if type(err) == "string" then
+            return { ok, err:match("^.+:%d+: (.+)$") or err }
+         else
+            return { ok, err }
+         end
+      end
+
+      return tested_class.assert({
+         given = assertion.given,
+         should = assertion.should or "throw exception with error message",
+         expected = { false, assertion.expected },
+         actual = wrapped_pcall(),
+         debug_var = assertion.debug_var,
+      })
+   else
+      return tested_class.assert({
+         given = assertion.given,
+         should = assertion.should or "throw exception",
+         expected = false,
+         actual = pcall(function() assertion.actual() end),
+         debug_var = assertion.debug_var,
+      })
+   end
+end
+
+local function validate_double_is_installable(module, fn)
+
+   if tested_class.test_context ~= nil then
+      error("It appears as if the test double '" .. tostring(module) .. "." .. tostring(fn) .. "'' has been initialized during a test. Test doubles can only be initialized within 'tested.new'.")
+   end
+end
+
+function tested_class.spy(module, fn)
+   validate_double_is_installable(module, fn)
+   return _doubles.Spy.new(module, fn, tested_class.assert)
+end
+
+function tested_class.spies(module, functions)
+   local spies = {}
+   for i, fn in ipairs(functions) do
+      spies[i] = tested_class.spy(module, fn)
+   end
+   return { kind = "bag", bag = spies }
+end
+
+function tested_class.stub(module, fn)
+   validate_double_is_installable(module, fn)
+   return _doubles.Stub.new(module, fn, tested_class.assert)
+end
+
+function tested_class.stubs(module, functions)
+   local stubs = {}
+   for i, fn in ipairs(functions) do
+      stubs[i] = tested_class.stub(module, fn)
+   end
+   return { kind = "bag", bag = stubs }
+end
+
 function tested_class.run_tests(tests, options)
-   local test_options = convert_to_test_options(options)
+   local test_options = shared.convert_to_test_options(options)
 
    local tests_output = {}
    if options and options.random then shared.fisher_yates_shuffle(tests) end
    for i, test in ipairs(tests) do
+      if tested_class.install_doubles_early == false then test:_install_test_doubles() end
       tests_output[i] = test:_run(test_options)
+
    end
 
    return shared.combine_results(tests_output)
@@ -1795,7 +2163,6 @@ function tested_class.format_results(tested_output, display_format, show)
       assert(type(show) == "table", "The 'show' argument must be a table. It currently appears to be a: " .. type(show))
    end
    local formatter = require("tested.results." .. display_format)
-
 
    if not show then
       show = { "fail", "exception", "unknown", "unexpected" }

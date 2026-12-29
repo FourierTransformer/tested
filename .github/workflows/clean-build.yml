@@ -53,3 +53,10 @@ jobs:
           luarocks install lua-cjson-tl-type
           cd tests
           cyan check */*_test.tl
+
+      - name: Save Cache
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            lua_install
+          key: clean_build

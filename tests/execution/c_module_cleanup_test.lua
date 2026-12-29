@@ -13,7 +13,7 @@ local function run_with_debug(test_file)
     return out
 end
 
-t:test("C modules are not unloaded after test run", function()
+t:test("C modules are not unloaded after test run", {tags={"run_tested"}}, function()
     local out = run_with_debug(FIXTURE)
     tested.assert({
         given = "debug output after running a test that requires cjson",
@@ -23,7 +23,7 @@ t:test("C modules are not unloaded after test run", function()
     })
 end)
 
-t:test("non-C modules are still unloaded after test run", function()
+t:test("non-C modules are still unloaded after test run", {tags={"run_tested"}}, function()
     local out = run_with_debug(FIXTURE)
     tested.assert({
         given = "debug output after running a test that requires cjson",

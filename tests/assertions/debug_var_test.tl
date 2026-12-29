@@ -83,7 +83,7 @@ end)
 -- each built a fresh assertion table internally without copying over debug_var, so it never
 -- reached the failure output. Runs a fixture as a subprocess since we need to inspect the
 -- actual rendered output, not just whether the assertion passed or failed.
-t:test("debug_var is forwarded to failure output for assert_truthy, assert_falsy, and assert_throws_exception", function()
+t:test("debug_var is forwarded to failure output for assert_truthy, assert_falsy, and assert_throws_exception", {tags={"run_tested"}}, function()
    local cmd = "tested -f plain tests/assertions/debug_var_forwarding_fixture.lua 2>&1"
    local handle = io.popen(cmd)
    local out = handle:read("*a")
