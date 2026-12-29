@@ -30,14 +30,12 @@ function tested_class.new(options?: types.InitializerOptions): types.Tested
          if bag_double_or_double is types.Bag then
             for _, bagged_double in ipairs(bag_double_or_double.bag) do
                if doubles[bagged_double.module] == nil then doubles[bagged_double.module] = {} end
-               -- TODO: update error message
-               assert(doubles[bagged_double.module][bagged_double.fn] == nil, "should not exist")
+               if doubles[bagged_double.module][bagged_double.fn] ~= nil then error("A test double '".. bagged_double.fn .. "' on '" .. bagged_double.module .. "' already exists. Only one test double can be installed on a function at a time.", 2) end
                doubles[bagged_double.module][bagged_double.fn] = bagged_double
             end
          else
             if doubles[double.module] == nil then doubles[double.module] = {} end
-            -- TODO: update error message
-            assert(doubles[double.module][double.fn] == nil, "should not exist")
+            if doubles[double.module][double.fn] ~= nil then error("A test double '".. double.fn .. "' on '" .. double.module .. "' already exists. Only one test double can be installed on a function at a time.", 2) end
             doubles[double.module][double.fn] = double
          end
       end
