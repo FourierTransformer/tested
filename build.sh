@@ -14,6 +14,7 @@ cd build
 rm ../tested_core.lua
 amalg.lua -a -o ../tested_core.lua -s tested.lua \
 tested_object \
+tested.types \
 tested.assert_table \
 tested.doubles \
 tested.libs.ansicolors \
