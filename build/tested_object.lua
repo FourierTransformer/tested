@@ -121,7 +121,7 @@ end
 local function get_keys(t)
    local out = {}
    for k, _ in pairs(t) do
-      table.insert(out, tostring(k))
+      table.insert(out, "'" .. tostring(k) .. "'")
    end
    return out
 end
