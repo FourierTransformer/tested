@@ -72,7 +72,7 @@ t:test("spy records the arguments of each call in order with reference", functio
 end)
 
 t:test("spy re-raises the original error and records the failed call", function()
-  local ok, err = pcall(fixture.explode)
+  local ok, err = pcall(fixture.explode) as boolean, string
   local d = t:double("tests.doubles.fixture", "explode")
   d:assert_called()
   d:assert_threw_error()
