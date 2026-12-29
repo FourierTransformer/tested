@@ -8,18 +8,11 @@
 -- The source code in this bundle is MIT Licensed, and also bundles in portions of the following:
 -- kikito's inspect and ansicolors (both MIT Licensed)
 
-
 do
 local _ENV = _ENV
 package.preload[ "tested.assert_table" ] = function( ... ) _ENV = _ENV;
 local inspect = require("tested.libs.inspect")
 local tadd = require("tested.libs.tadd")
-
-
-
-
-
-
 
 local DIFF_SYMBOL = {
    missing_key = "- ",
@@ -82,7 +75,6 @@ local function add_key_eq_error(prefix, key)
    tadd.add("~ ", prefix, ".", tostring(key), ": Not equal according to __eq\n")
 end
 
-
 local function get_shared_eq_function(a, b)
    local mt = getmetatable(a)
    if mt and mt == getmetatable(b) then
@@ -140,7 +132,6 @@ local function deep_compare(prefix, expected, actual, ancestors_expected, ancest
       end
    end
 
-
    keys, _key_length, sequence = inspect.getKeys(actual)
    for i = 1, sequence do
       if expected[i] == nil then add_index_error(prefix, i, "additional_key") end
@@ -167,8 +158,6 @@ local function assert_tables(expected, actual)
 
    end
 
-
-
    if #tadd.buffer == 0 then
       return true, ""
    end
@@ -188,10 +177,6 @@ do
 local _ENV = _ENV
 package.preload[ "tested.doubles" ] = function( ... ) _ENV = _ENV;
 
-
-
-
-
 local _pack = table.pack or function(...)
    local t = { ... }
    t.n = select('#', ...)
@@ -200,16 +185,6 @@ end
 local _unpack = unpack or table.unpack
 
 local doubles = { DoubleCall = {}, TestDouble = {}, Spy = {}, StubPartial = {}, Stub = {} }
-
-
-
-
-
-
-
-
-
-
 
 local function deep_compare(tbl1, tbl2)
    if tbl1 == tbl2 then
@@ -232,7 +207,6 @@ local function deep_compare(tbl1, tbl2)
          end
       end
 
-
       for key2, _ in pairs(tbl2) do
          if tbl1[key2] == nil then
             return false
@@ -250,9 +224,6 @@ local function safe_concat(t, seperator)
    for i = 1, t.n do out[i] = tostring(t[i]) end
    return table.concat(out, seperator)
 end
-
-
-
 
 function doubles.TestDouble:init(module, fn, kind, assert_fn)
    self.module = module
@@ -381,7 +352,6 @@ function doubles.TestDouble:assert_threw_error()
    })
 end
 
-
 function doubles.TestDouble:first()
    assert(self.called[1] ~= nil, string.format("Attempted to get first call on %s.%s, but no calls were made", self.module, self.fn))
    return self.called[1]
@@ -396,8 +366,6 @@ function doubles.TestDouble:call(i)
    assert(self.called[i] ~= nil, string.format("Attempted to get the %d call on %s.%s, but only %d %s made", i, self.module, self.fn, #self.called, (#self.called == 1 and "call was" or "calls were")))
    return self.called[i]
 end
-
-
 
 local spy_meta = { __index = doubles.Spy }
 setmetatable(doubles.Spy, { __index = doubles.TestDouble })
@@ -418,9 +386,6 @@ function doubles.Spy:_install()
       return _unpack(return_result)
    end
 end
-
-
-
 
 local stub_partial_meta = { __index = doubles.StubPartial }
 function doubles.StubPartial.new(stub, called_with)
@@ -456,7 +421,6 @@ function doubles.Stub.new(module, fn, assert_fn)
    self.default_returns = _pack(nil)
    self.canned_values = {}
 
-
    self._default_returns_pre = _pack(nil)
    self._canned_values_pre = {}
 
@@ -484,8 +448,6 @@ function doubles.Stub:_install()
       return _unpack(returns)
    end
 end
-
-
 
 local function is_iterable(val)
    if type(val) == 'table' then return true end
@@ -517,7 +479,6 @@ local function deepcopy(t)
    return cycle_aware_copy(t, {})
 end
 
-
 function doubles.Stub:backup_pre_test()
    self._default_returns_pre = deepcopy(self.default_returns)
    self._canned_values_pre = deepcopy(self.canned_values)
@@ -545,35 +506,6 @@ function doubles.Stub:reset()
    self.canned_values = {}
 end
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 return doubles
 end
 end
@@ -582,43 +514,9 @@ do
 local _ENV = _ENV
 package.preload[ "tested.libs.ansicolors" ] = function( ... ) _ENV = _ENV;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 local function isWindows()
    return type(package) == 'table' and type(package.config) == 'string' and package.config:sub(1, 1) == '\\'
 end
-
-
-
-
-
-
-
-
-
-
 
 local enabled = not isWindows()
 if isWindows() then
@@ -634,11 +532,9 @@ if isWindows() then
    end
 end
 
-
 local keys = {
 
    reset = 0,
-
 
    bright = 1,
    dim = 2,
@@ -646,7 +542,6 @@ local keys = {
    blink = 5,
    reverse = 7,
    hidden = 8,
-
 
    black = 30,
    red = 31,
@@ -657,7 +552,6 @@ local keys = {
    cyan = 36,
    white = 37,
    grey = 38,
-
 
    blackbg = 40,
    redbg = 41,
@@ -694,8 +588,6 @@ local function replaceCodes(str)
    return str
 end
 
-
-
 local function ansicolors(str)
    str = tostring(str or '')
 
@@ -704,13 +596,8 @@ end
 
 local colors = {}
 
-
-
-
-
 colors.noReset = replaceCodes
 colors.enable = function(val) enabled = not not val end
-
 
 local colors_mt
 colors_mt = {
@@ -727,34 +614,7 @@ do
 local _ENV = _ENV
 package.preload[ "tested.libs.inspect" ] = function( ... ) _ENV = _ENV;
 
-
-
-
-
-
 local inspect = { Options = {} }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 inspect._VERSION = 'inspect.lua 3.1.0'
 inspect._URL = 'http://github.com/kikito/inspect.lua'
@@ -797,15 +657,12 @@ local function rawpairs(t)
    return next, t, nil
 end
 
-
-
 local function smartQuote(str)
    if match(str, '"') and not match(str, "'") then
       return "'" .. str .. "'"
    end
    return '"' .. gsub(str, '"', '\\"') .. '"'
 end
-
 
 local shortControlCharEscapes = {
    ["\a"] = "\\a", ["\b"] = "\\b", ["\f"] = "\\f", ["\n"] = "\\n",
@@ -846,14 +703,12 @@ local defaultTypeOrders = {
 local function sortKeys(a, b)
    local ta, tb = type(a), type(b)
 
-
    if ta == tb and (ta == 'string' or ta == 'number') then
       return (a) < (b)
    end
 
    local dta = defaultTypeOrders[ta] or 100
    local dtb = defaultTypeOrders[tb] or 100
-
 
    return dta == dtb and ta < tb or dta < dtb
 end
@@ -903,7 +758,6 @@ local function makePath(path, a, b)
    return newPath
 end
 
-
 local function processRecursive(process,
    item,
    path,
@@ -937,18 +791,7 @@ local function puts(buf, str)
    buf[buf.n] = str
 end
 
-
-
 local Inspector = {}
-
-
-
-
-
-
-
-
-
 
 local Inspector_mt = { __index = Inspector }
 
@@ -1034,9 +877,6 @@ function Inspector:putValue(v)
    end
 end
 
-
-
-
 function inspect.inspect(root, options)
    options = options or {}
 
@@ -1067,7 +907,6 @@ function inspect.inspect(root, options)
    return table.concat(inspector.buf)
 end
 
-
 inspect.getKeys = getKeys
 inspect.countCycles = countCycles
 
@@ -1080,34 +919,7 @@ local _ENV = _ENV
 package.preload[ "tested.libs.logging" ] = function( ... ) _ENV = _ENV;
 local colors = require("tested.libs.ansicolors")
 
-
-
 local logging = {}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 local LoggerBase = {}
 function LoggerBase:set_level(log_level)
@@ -1201,19 +1013,9 @@ do
 local _ENV = _ENV
 package.preload[ "tested.libs.shared" ] = function( ... ) _ENV = _ENV;
 
-
 local types = require("tested.types")
 
 local shared = {}
-
-
-
-
-
-
-
-
-
 
 local cli_to_display = {
    ["skip"] = "SKIP",
@@ -1245,7 +1047,6 @@ function shared.create_tags_function(tags)
       return 'tags["' .. word .. '"]'
    end))
    local tag_filter = "local tags = ... \nreturn " .. lua_expr
-
 
    local string_loader = loadstring or load
    local loaded = string_loader(tag_filter)
@@ -1338,8 +1139,6 @@ function shared.convert_to_test_options(options)
    return test_options
 end
 
-
-
 local _searchpath = package.searchpath or function(name, path, sep, rep)
    sep = sep or "."
    rep = rep or _G.package.config:sub(1, 1)
@@ -1373,15 +1172,7 @@ do
 local _ENV = _ENV
 package.preload[ "tested.libs.tadd" ] = function( ... ) _ENV = _ENV;
 
-
-
 local tadd = {}
-
-
-
-
-
-
 
 tadd.buffer = {}
 
@@ -1390,8 +1181,6 @@ function tadd.clear()
       tadd.buffer[i] = nil
    end
 end
-
-
 
 function tadd.add(...)
    local table_size = #tadd.buffer
@@ -1420,11 +1209,9 @@ local _ENV = _ENV
 package.preload[ "tested.results.plain" ] = function( ... ) _ENV = _ENV;
 local terminal = require("tested.results.terminal")
 
-
 local plain = {}
 
 plain.format = "plain"
-
 
 terminal.colors.enable(false)
 plain.header = terminal.header
@@ -1553,12 +1340,8 @@ local COLOR_MAP = {
 
 local terminal = {}
 
-
-
-
 terminal.format = "terminal"
 terminal.supports_show = true
-
 
 terminal.colors = colors
 
@@ -1596,7 +1379,6 @@ local function format_assertion_result(assertion_result)
          tadd.add("  Should: ", assertion_result.should)
       end
 
-
    elseif assertion_result.should then
       tadd.add(" - Should: ", assertion_result.should)
    end
@@ -1606,7 +1388,6 @@ end
 function terminal.results(tested_result, test_types_to_display)
    tadd.new("%{bright}- ", tested_result.filename, to_ms(tested_result.total_time), "%{reset}\n")
    for _, test_result in ipairs(tested_result.tests) do
-
 
       if test_types_to_display[test_result.result] then
          tadd.add(COLOR_MAP[test_result.result], SYMBOL_MAP[test_result.result], " ", test_result.name, to_ms(test_result.time, false), "%{reset}\n")
@@ -1634,7 +1415,6 @@ function terminal.results(tested_result, test_types_to_display)
    return colors(tadd.tostring())
 end
 
-
 local function test_counts_s(test_count)
    if test_count == 1 then
       return tostring(test_count) .. " test"
@@ -1652,8 +1432,6 @@ function terminal.summary(output)
    " passed%{reset}, %{red}",
    tostring(output.total_counts.failed),
    " failed%{reset}")
-
-
 
    if output.total_counts.expected > 0 then
       tadd.add(
@@ -1690,355 +1468,7 @@ do
 local _ENV = _ENV
 package.preload[ "tested.types" ] = function( ... ) _ENV = _ENV;
 
-
 local types = {}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 return types
 end
@@ -2056,7 +1486,6 @@ local logger = logging.get_logger("tested")
 local tested = {}
 
 local options_set = { tags = true, expected = true, run_when = true, retries = true, retry_delay = true }
-
 
 local tested_object_call_error = "on your tested object ensure you are calling ':test' and not '.test'"
 
@@ -2126,7 +1555,6 @@ local function extract_fn_and_options(test_name, fn_or_options, fn, filename)
 
    return fn, options
 end
-
 
 function tested:test(name, fn_or_options, fn)
    assert(type(self) == "table", tested_object_call_error)
@@ -2233,7 +1661,6 @@ local function setup_context(self, test_output)
    return counters
 end
 
-
 local function swap_os_exit(test_fn)
    local original_os_exit
    if _VERSION == "Lua 5.1" then
@@ -2317,7 +1744,6 @@ local function restore_os_exit(test_fn, original)
    end
 end
 
-
 local function adjust_for_expected(expected, test_output)
    if expected ~= nil then
       if test_output.result == expected then
@@ -2373,7 +1799,6 @@ local function run_test(self, test, test_output)
    self._class.test_context = nil
    restore_stubs(self)
 
-
    adjust_for_expected(test.options.expected, test_output)
 
    if self.after_each_fn then logger:debug("%s: Running after_each function", self.filename); self.after_each_fn() end
@@ -2389,7 +1814,6 @@ function tested:_run(options)
       counts = { passed = 0, failed = 0, expected = 0, skipped = 0, filtered = 0, invalid = 0 },
       tests = {},
 
-
       filename = self.filename,
       fully_tested = false,
       total_time = 0,
@@ -2400,7 +1824,6 @@ function tested:_run(options)
    for i, test in ipairs(self.tests) do
 
       local retry_attempts = {}
-
 
       local test_result = { assertion_results = {}, name = test.name, options = test.options }
 
@@ -2422,7 +1845,6 @@ function tested:_run(options)
       local result = test_result.result
       local is_passing = result == "PASS" or result == "EXPECTED_FAIL" or result == "EXPECTED_EXCEPTION" or result == "EXPECTED_UNKNOWN"
 
-
       local retry_count = 0
       if test.options.retries and not skip_result and not is_passing and test.options.retries > 0 then
          while retry_count < test.options.retries do
@@ -2437,16 +1859,13 @@ function tested:_run(options)
          end
       end
 
-
       if retry_count > 0 then
          test_result.time = (options.clock_s() - start)
       end
 
       logger:debug("%s (%s): Final Test Result: %s", self.filename, test.name, test_result.result)
 
-
       add_up_test_results(test_result, test_results.counts)
-
 
       test_result.retry_attempts = retry_attempts
       test_results.tests[i] = test_result
@@ -2475,7 +1894,6 @@ return tested
 end
 end
 
-
 local _doubles = require("tested.doubles")
 local assert_table = require("tested.assert_table")
 local inspect = require("tested.libs.inspect")
@@ -2486,7 +1904,6 @@ local tested = require("tested_object")
 local logger = logging.get_logger("tested")
 
 local tested_class = { install_doubles_early = true, loaded_modules = {} }
-
 
 function tested_class.new(options)
    local filename
@@ -2502,7 +1919,6 @@ function tested_class.new(options)
    if options and options.doubles ~= nil then
       for _, double in ipairs(options.doubles) do
          local bag_double_or_double = double
-
 
          if bag_double_or_double.kind == "bag" then
             for _, bagged_double in ipairs(bag_double_or_double.bag) do
@@ -2531,7 +1947,6 @@ function tested_class.new(options)
 
    if tested_class.install_doubles_early == true then
 
-
       assert(next(tested_class.loaded_modules) == nil, "prolly use tested.install_doubles_early=false")
 
       for module, doubles_bundle in pairs(doubles) do
@@ -2558,8 +1973,6 @@ function tested_class.new(options)
    return self
 end
 
-
-
 local function get_line_number()
    for i = 2, 10 do
       local info = debug.getinfo(i, "Sl")
@@ -2572,12 +1985,6 @@ local function get_line_number()
    end
    return -1
 end
-
-
-
-
-
-
 
 local function record_result(ok, err, assertion, line_number)
    local counters = tested_class.test_context.counters
@@ -2625,8 +2032,6 @@ local function tested_assert(assertion)
       actual_type .. "'). Expected: " .. tostring(assertion.expected) .. " (as '" .. expected_type .. "')"
    end
 
-
-
    if actual_type == "table" and expected_type == "table" then
       return assert_table(assertion.expected, assertion.actual)
    end
@@ -2638,7 +2043,6 @@ local function tested_assert(assertion)
    return false, "Actual: " .. tostring(assertion.actual) .. "\nExpected: " .. tostring(assertion.expected)
 end
 
-
 function tested_class.assert(assertion)
    local line_number = get_line_number()
    logger:debug("%s (%s): Running assertion on line: %d", tested_class.test_context.filename, tested_class.test_context.name, line_number)
@@ -2646,7 +2050,6 @@ function tested_class.assert(assertion)
    record_result(ok, err, assertion, line_number)
    return ok, err
 end
-
 
 local function assert_nil(assertion)
    assertion.should = assertion.should or "be nil"
@@ -2709,7 +2112,6 @@ local function validate_double_is_installable(module, fn)
    end
 end
 
-
 function tested_class.spy(module, fn)
    validate_double_is_installable(module, fn)
    return _doubles.Spy.new(module, fn, tested_class.assert)
@@ -2735,11 +2137,6 @@ function tested_class.stubs(module, functions)
    end
    return { kind = "bag", bag = stubs }
 end
-
-
-
-
-
 
 function tested_class.run_tests(tests, options)
    local test_options = shared.convert_to_test_options(options)
@@ -2767,7 +2164,6 @@ function tested_class.format_results(tested_output, display_format, show)
       assert(type(show) == "table", "The 'show' argument must be a table. It currently appears to be a: " .. type(show))
    end
    local formatter = require("tested.results." .. display_format)
-
 
    if not show then
       show = { "fail", "exception", "unknown", "unexpected" }

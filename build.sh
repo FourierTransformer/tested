@@ -26,7 +26,8 @@ tested.results.plain \
 tested.results.tap \
 tested.results.terminal
 
-cat ../scripts/header.lua ../tested_core.lua > ../tested_core.tmp.lua
+# the -s combines multiple empty lines into one
+cat -s ../scripts/header.lua ../tested_core.lua > ../tested_core.tmp.lua
 mv ../tested_core.tmp.lua ../tested_core.lua
 
 echo "Done!"
