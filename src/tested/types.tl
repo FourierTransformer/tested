@@ -282,7 +282,7 @@ local record types
 
    interface TestedClass
       -- the one module level option
-      strict_doubles: boolean
+      install_doubles_early: boolean
 
       -- context helper
       test_context: TestContext

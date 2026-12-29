@@ -260,8 +260,6 @@ function doubles.TestDouble:init(module, fn, kind, assert_fn)
    self.kind = kind
    self.called = {}
    self.assert_fn = assert_fn
-
-   self.original_method = (package.loaded[module])[fn]
 end
 
 local called_meta = { __index = doubles.DoubleCall }
@@ -410,6 +408,7 @@ function doubles.Spy.new(module, fn, assert_fn)
 end
 
 function doubles.Spy:_install()
+   self.original_method = (package.loaded[self.module])[self.fn];
    (package.loaded[self.module])[self.fn] = function(...)
       local packed_result = _pack(pcall(self.original_method, ...))
       local err = packed_result[1] == false and packed_result[2] or nil
@@ -465,6 +464,7 @@ function doubles.Stub.new(module, fn, assert_fn)
 end
 
 function doubles.Stub:_install()
+   self.original_method = (package.loaded[self.module])[self.fn];
    (package.loaded[self.module])[self.fn] = function(...)
       local returns = self.default_returns
       local arguments = _pack(...)
@@ -1688,6 +1688,364 @@ end
 
 do
 local _ENV = _ENV
+package.preload[ "tested.types" ] = function( ... ) _ENV = _ENV;
+
+
+local types = {}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+return types
+end
+end
+
+do
+local _ENV = _ENV
 package.preload[ "tested_object" ] = function( ... ) _ENV = _ENV;
 
 local logging = require("tested.libs.logging")
@@ -2127,7 +2485,7 @@ local tested = require("tested_object")
 
 local logger = logging.get_logger("tested")
 
-local tested_class = { strict_doubles = true, loaded_modules = {} }
+local tested_class = { install_doubles_early = true, loaded_modules = {} }
 
 
 function tested_class.new(options)
@@ -2171,7 +2529,29 @@ function tested_class.new(options)
    }
    setmetatable(self, { __index = tested })
 
-   if tested_class.strict_doubles == true then
+   if tested_class.install_doubles_early == true then
+
+
+      assert(next(tested_class.loaded_modules) == nil, "prolly use tested.install_doubles_early=false")
+
+      for module, doubles_bundle in pairs(doubles) do
+
+         if tested_class.loaded_modules[module] == nil then
+            if shared.is_c_package(module) == false then
+               assert(package.loaded[module] == nil, "test doubles should be initialized within 'tested.new' and initialization should occur before the module has been required")
+            end
+
+            local ok, err = pcall(require, module)
+            if not ok then error("In '" .. debug.getinfo(3, "S").short_src .. "':' Unable to require module: " .. module .. ". Error: " .. tostring(err), 0) end
+         end
+         tested_class.loaded_modules[module] = shared.is_c_package(module) and "c" or "lua"
+
+         assert(type(package.loaded[module]) == "table", "The module '" .. module .. "' must be a table, but appears to be a '" .. type(package.loaded[module]) .. "'")
+         for fn, _double in pairs(doubles_bundle) do
+            assert(type((package.loaded[module])[fn]) == "function", "Test doubles can only be installed on functions, " .. tostring(module) .. "." .. tostring(fn) .. " appears to be: " .. type((package.loaded[module])[fn]))
+         end
+      end
+
       self:_install_test_doubles()
    end
 
@@ -2327,22 +2707,6 @@ local function validate_double_is_installable(module, fn)
    if tested_class.test_context ~= nil then
       error("It appears as if the test double '" .. tostring(module) .. "." .. tostring(fn) .. "'' has been initialized during a test. Test doubles can only be initialized within 'tested.new'.")
    end
-
-   if tested_class.strict_doubles == true then
-
-      if tested_class.loaded_modules[module] == nil then
-         if shared.is_c_package(module) == false then
-            assert(package.loaded[module] == nil, "test doubles should be initialized within 'tested.new' and initialization should occur before the module has been required")
-         end
-
-         local ok, err = pcall(require, module)
-         if not ok then error("In '" .. debug.getinfo(3, "S").short_src .. "':' Unable to require module: " .. module .. ". Error: " .. tostring(err), 0) end
-      end
-      tested_class.loaded_modules[module] = shared.is_c_package(module) and "c" or "lua"
-   end
-
-   assert(type(package.loaded[module]) == "table", "The module '" .. module .. "' must be a table, but appears to be a '" .. type(package.loaded[module]) .. "'")
-   assert(type((package.loaded[module])[fn]) == "function", "Test doubles can only be installed on functions, " .. tostring(module) .. "." .. tostring(fn) .. " appears to be: " .. type((package.loaded[module])[fn]))
 end
 
 
@@ -2383,7 +2747,7 @@ function tested_class.run_tests(tests, options)
    local tests_output = {}
    if options and options.random then shared.fisher_yates_shuffle(tests) end
    for i, test in ipairs(tests) do
-      if tested_class.strict_doubles == false then test:_install_test_doubles() end
+      if tested_class.install_doubles_early == false then test:_install_test_doubles() end
       tests_output[i] = test:_run(test_options)
 
    end

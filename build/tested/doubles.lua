@@ -71,8 +71,6 @@ function doubles.TestDouble:init(module, fn, kind, assert_fn)
    self.kind = kind
    self.called = {}
    self.assert_fn = assert_fn
-
-   self.original_method = (package.loaded[module])[fn]
 end
 
 local called_meta = { __index = doubles.DoubleCall }
@@ -221,6 +219,7 @@ function doubles.Spy.new(module, fn, assert_fn)
 end
 
 function doubles.Spy:_install()
+   self.original_method = (package.loaded[self.module])[self.fn];
    (package.loaded[self.module])[self.fn] = function(...)
       local packed_result = _pack(pcall(self.original_method, ...))
       local err = packed_result[1] == false and packed_result[2] or nil
@@ -276,6 +275,7 @@ function doubles.Stub.new(module, fn, assert_fn)
 end
 
 function doubles.Stub:_install()
+   self.original_method = (package.loaded[self.module])[self.fn];
    (package.loaded[self.module])[self.fn] = function(...)
       local returns = self.default_returns
       local arguments = _pack(...)
