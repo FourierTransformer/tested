@@ -1,5 +1,5 @@
 -- this file is generated from the tested source.
--- It is intended to be used in a standlone manner.
+-- It is intended to be used in a standalone manner.
 -- it _does not_ provide the tested CLI tool.
 
 -- To install the CLI tool, please install via LuaRocks:
